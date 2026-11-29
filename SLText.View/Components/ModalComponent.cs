@@ -1,9 +1,11 @@
 using SkiaSharp;
+using SLText.View.Abstractions;
+using SLText.View.Rendering;
 using SLText.View.Styles;
 
 namespace SLText.View.Components;
 
-public class ModalComponent
+public class ModalComponent : IThemeable
 {
     public bool IsVisible { get; set; }
     public string Title { get; set; } = "Confirmação";
@@ -17,38 +19,20 @@ public class ModalComponent
     private SKRect _noBtn;
     private SKRect _cancelBtn;
     
-    private readonly SKFont _font;
-    private readonly SKFont _fontBold;
+    private readonly SKFont _font = PaintCache.Shared.Font(14, subpixel: false);
+    private readonly SKFont _fontBold = PaintCache.Shared.Font(16, embolden: true);
     private DateTime _lastClosedTime = DateTime.MinValue;
     public bool IsRecentlyClosed => (DateTime.Now - _lastClosedTime).TotalMilliseconds < 100;
     
     private EditorTheme _theme = EditorTheme.Dark;
     public void ApplyTheme(EditorTheme theme) => _theme = theme;
     
-    public ModalComponent()
-    {
-        string fontPath = Path.Combine(AppContext.BaseDirectory, "Assets", "JetBrainsMono-Regular.ttf");
-        SKTypeface typeface;
-
-        if (File.Exists(fontPath))
-        {
-            typeface = SKTypeface.FromFile(fontPath);
-        }
-        else
-        {
-            typeface = SKTypeface.FromFamilyName("monospace", SKFontStyle.Normal);
-        }
-
-        _font = new SKFont(typeface, 14);
-        _fontBold = new SKFont(typeface, 16) { Embolden = true };
-    }
-
     public void Render(SKCanvas canvas, SKRect windowBounds, EditorTheme theme)
     {
         if (!IsVisible) return;
 
-        using var dimPaint = new SKPaint { Color = new SKColor(0, 0, 0, 150) };
-        canvas.DrawRect(windowBounds, dimPaint);
+        var cache = PaintCache.Shared;
+        canvas.DrawRect(windowBounds, cache.Fill(new SKColor(0, 0, 0, 150), antiAlias: false));
 
         float width = 450;
         float height = 200;
@@ -59,19 +43,10 @@ public class ModalComponent
             windowBounds.MidY + height / 2
         );
 
-        using var bgPaint = new SKPaint { Color = theme.Background, IsAntialias = true };
-        canvas.DrawRoundRect(rect, 8, 8, bgPaint);
+        canvas.DrawRoundRect(rect, 8, 8, cache.Fill(theme.Background));
+        canvas.DrawRoundRect(rect, 8, 8, cache.Stroke(theme.LineHighlight.WithAlpha(200), 1));
 
-        using var borderPaint = new SKPaint 
-        { 
-            Color = theme.LineHighlight.WithAlpha(200), 
-            Style = SKPaintStyle.Stroke, 
-            StrokeWidth = 1, 
-            IsAntialias = true 
-        };
-        canvas.DrawRoundRect(rect, 8, 8, borderPaint);
-
-        using var textPaint = new SKPaint { Color = theme.Foreground, IsAntialias = true };
+        var textPaint = cache.Fill(theme.Foreground);
         
         canvas.DrawText(Title, rect.Left + 20, rect.Top + 40, _fontBold, textPaint);
 
@@ -105,10 +80,10 @@ public class ModalComponent
             canvas.DrawText(currentLine, x, y, _font, textPaint);
         }
 
-        RenderButtons(canvas, rect, theme, textPaint);
+        RenderButtons(canvas, rect, theme);
     }
 
-    private void RenderButtons(SKCanvas canvas, SKRect dialogRect, EditorTheme theme, SKPaint textPaint)
+    private void RenderButtons(SKCanvas canvas, SKRect dialogRect, EditorTheme theme)
     {
         float btnW = 90;
         float btnH = 30;
@@ -119,17 +94,17 @@ public class ModalComponent
         _noBtn = new SKRect(_cancelBtn.Left - spacing - btnW, y, _cancelBtn.Left - spacing, y + btnH);
         _yesBtn = new SKRect(_noBtn.Left - spacing - btnW, y, _noBtn.Left - spacing, y + btnH);
 
-        DrawButton(canvas, _yesBtn, "Sim (S)", theme, textPaint);
-        DrawButton(canvas, _noBtn, "Não (N)", theme, textPaint);
-        DrawButton(canvas, _cancelBtn, "Esc", theme, textPaint);
+        DrawButton(canvas, _yesBtn, "Sim (S)", theme);
+        DrawButton(canvas, _noBtn, "Não (N)", theme);
+        DrawButton(canvas, _cancelBtn, "Esc", theme);
     }
     
-    private void DrawButton(SKCanvas canvas, SKRect rect, string label, EditorTheme theme, SKPaint textPaint)
+    private void DrawButton(SKCanvas canvas, SKRect rect, string label, EditorTheme theme)
     {
-        using var p = new SKPaint { Color = theme.LineHighlight, IsAntialias = true };
-        canvas.DrawRoundRect(rect, 4, 4, p);
+        var cache = PaintCache.Shared;
+        canvas.DrawRoundRect(rect, 4, 4, cache.Fill(theme.LineHighlight));
         
-        textPaint.Color = theme.Foreground;
+        var textPaint = cache.Fill(theme.Foreground);
         float textX = rect.MidX - (textPaint.MeasureText(label) / 2);
         canvas.DrawText(label, textX, rect.MidY + (_font.Size / 3), _font, textPaint);
     }

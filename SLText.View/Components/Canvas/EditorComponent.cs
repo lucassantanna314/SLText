@@ -4,12 +4,13 @@ using SLText.Core.Engine;
 using SLText.Core.Engine.Model;
 using SLText.Core.Interfaces;
 using SLText.View.Abstractions;
+using SLText.View.Rendering;
 using SLText.View.Styles;
 using SLText.View.Components.Canvas;
 
 namespace SLText.View.Components;
 
-public class EditorComponent : IComponent, IZoomable
+public class EditorComponent : IComponent, IThemeable, IZoomable
 {
     private List<SearchResult> _searchResults = new();
     private string _lastSearchTerm = "";
@@ -51,9 +52,8 @@ public class EditorComponent : IComponent, IZoomable
         _cursor = cursor;
 
         // Inicialização da Fonte (JetBrains Mono)
-        string fontPath = Path.Combine(AppContext.BaseDirectory, "Assets", "JetBrainsMono-Regular.ttf");
-        var typeface = File.Exists(fontPath) ? SKTypeface.FromFile(fontPath) : SKTypeface.FromFamilyName("monospace");
-        _font = new SKFont(typeface, 16) { Edging = SKFontEdging.SubpixelAntialias, Subpixel = true };
+        // Fonte própria (o zoom altera o tamanho), mas o typeface é compartilhado.
+        _font = new SKFont(PaintCache.Shared.Typeface, 16) { Edging = SKFontEdging.SubpixelAntialias, Subpixel = true };
 
         // Cálculo de métricas iniciais
         _font.GetFontMetrics(out var metrics);
@@ -69,8 +69,7 @@ public class EditorComponent : IComponent, IZoomable
 
     public void Render(SKCanvas canvas)
     {
-        using var bgPaint = new SKPaint { Color = _theme.Background };
-        canvas.DrawRect(Bounds, bgPaint);
+        canvas.DrawRect(Bounds, PaintCache.Shared.Fill(_theme.Background, antiAlias: false));
 
         _viewport.UpdateBounds(Bounds);
         _font.GetFontMetrics(out var metrics);
@@ -115,7 +114,7 @@ public class EditorComponent : IComponent, IZoomable
                 float startX = _font.MeasureText(lines[i].Substring(0, res.Column));
                 float width = _font.MeasureText(lines[i].Substring(res.Column, res.Length));
 
-                using var searchPaint = new SKPaint { Color = SKColors.BlueViolet.WithAlpha(40) };
+                var searchPaint = PaintCache.Shared.Fill(SKColors.BlueViolet.WithAlpha(40), antiAlias: false);
                 var searchRect = new SKRect(
                     textX + startX,
                     yPos + metrics.Ascent,
@@ -142,12 +141,7 @@ public class EditorComponent : IComponent, IZoomable
 
     private void DrawScrollbars(SKCanvas canvas)
     {
-        using var scrollPaint = new SKPaint
-        {
-            Color = _theme.LineHighlight.WithAlpha(150),
-            Style = SKPaintStyle.Fill,
-            IsAntialias = true
-        };
+        var scrollPaint = PaintCache.Shared.Fill(_theme.LineHighlight.WithAlpha(150));
 
         // --- Scrollbar Vertical ---
         float totalHeight = _buffer.LineCount * _lineHeight + (Bounds.Height / 2);
@@ -239,7 +233,7 @@ public class EditorComponent : IComponent, IZoomable
 
     private void RenderLineHighlight(SKCanvas canvas, float yPos, float gutterWidth, SKFontMetrics metrics)
     {
-        using var paint = new SKPaint { Color = _theme.LineHighlight };
+        var paint = PaintCache.Shared.Fill(_theme.LineHighlight, antiAlias: false);
         var rect = new SKRect(Bounds.Left + gutterWidth + _viewport.ScrollX, yPos + metrics.Ascent,
             Bounds.Right + _viewport.ScrollX, yPos + metrics.Descent);
         canvas.DrawRect(rect, paint);
@@ -250,7 +244,7 @@ public class EditorComponent : IComponent, IZoomable
         int safeCol = Math.Min(_cursor.Column, lineText.Length);
         float cursorX = _font.MeasureText(lineText.Substring(0, safeCol));
 
-        using var paint = new SKPaint { Color = _theme.Cursor };
+        var paint = PaintCache.Shared.Fill(_theme.Cursor, antiAlias: false);
         var rect = new SKRect(textX + cursorX, yPos + metrics.Ascent, textX + 2 + cursorX, yPos + metrics.Descent);
         canvas.DrawRect(rect, paint);
     }
@@ -321,6 +315,8 @@ public class EditorComponent : IComponent, IZoomable
         return _syntaxProvider.GetLanguageName(path);
     }
 
+    public void ApplyTheme(EditorTheme theme) => SetTheme(theme);
+
     public void SetTheme(EditorTheme theme)
     {
         _theme = theme;
@@ -369,7 +365,7 @@ public class EditorComponent : IComponent, IZoomable
                 endX = _font.MeasureText(text) + 10;
             }
 
-            using var selectionPaint = new SKPaint { Color = _theme.SelectionBackground };
+            var selectionPaint = PaintCache.Shared.Fill(_theme.SelectionBackground, antiAlias: false);
 
             var selectionRect = new SKRect(
                 textX + startX,

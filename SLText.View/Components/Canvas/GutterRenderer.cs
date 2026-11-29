@@ -80,10 +80,10 @@ public class GutterRenderer
     
     private void DrawPlayIcon(SKCanvas canvas, float x, float y)
     {
-        using var paint = new SKPaint { Color = SKColors.LightGreen, IsAntialias = true };
+        var paint = SLText.View.Rendering.PaintCache.Shared.Fill(SKColors.LightGreen);
         float size = 12;
     
-        var path = new SKPath();
+        using var path = new SKPath();
         path.MoveTo(x, y - (size / 2));
         path.LineTo(x, y + (size / 2));
         path.LineTo(x + size, y);

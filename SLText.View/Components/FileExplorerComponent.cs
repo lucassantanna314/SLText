@@ -1,17 +1,18 @@
 using SkiaSharp;
 using SLText.Core.Engine.Model;
 using SLText.View.Abstractions;
+using SLText.View.Rendering;
 using SLText.View.Styles;
 
 namespace SLText.View.Components;
 
-public class FileExplorerComponent : IComponent
+public class FileExplorerComponent : IComponent, IThemeable
 {
     public SKRect Bounds { get; set; }
     public bool IsVisible { get; set; } = false;
     public float Width { get; set; } = 250;
     private EditorTheme _theme = EditorTheme.Dark;
-    private readonly SKFont _font;
+    private readonly SKFont _font = PaintCache.Shared.Font(14);
     
     private static readonly SLText.Core.Abstractions.IFileSystem _fileSystem = new SLText.View.Services.SystemFileSystem();
     private List<FileNode> _rootNodes = new();
@@ -36,7 +37,8 @@ public class FileExplorerComponent : IComponent
     private bool _isDraggingVertical;
     private bool _isDraggingHorizontal;
     
-    private string _searchText = "";
+    private readonly TextInputField _search = new();
+    private string _searchText => _search.Text;
     public string SearchText => _searchText;
     public bool IsFocused { get; set; }
     private readonly SKRect _searchBoxHeight = new(0, 0, 0, 40);
@@ -46,14 +48,7 @@ public class FileExplorerComponent : IComponent
     
     public void HandleSearchInput(string text, bool backspace)
     {
-        if (backspace)
-        {
-            if (_searchText.Length > 0) _searchText = _searchText[..^1];
-        }
-        else
-        {
-            _searchText += text;
-        }
+        _search.Apply(text, backspace);
         ApplyFilter();
     }
     
@@ -142,29 +137,22 @@ public class FileExplorerComponent : IComponent
         }
     }
 
-    public FileExplorerComponent()
-    {
-        string fontPath = Path.Combine(AppContext.BaseDirectory, "Assets", "JetBrainsMono-Regular.ttf");
-        var typeface = File.Exists(fontPath) ? SKTypeface.FromFile(fontPath) : SKTypeface.FromFamilyName("monospace");
-        _font = new SKFont(typeface, 14);
-    }
-    
     public void ApplyTheme(EditorTheme theme) => _theme = theme;
     
-    private void DrawFolderIcon(SKCanvas canvas, float x, float y, bool isOpen, SKPaint paint)
+    private void DrawFolderIcon(SKCanvas canvas, float x, float y, bool isOpen)
     {
         float size = 12;
         float ty = y - size + 2;
-        paint.Color = _theme.FolderIcon;
+        var paint = PaintCache.Shared.Fill(_theme.FolderIcon);
         
         var rect = new SKRect(x, ty, x + size, ty + (size * 0.8f));
         canvas.DrawRect(rect, paint);
         canvas.DrawRect(new SKRect(x, ty - 2, x + size * 0.4f, ty), paint);
     }
     
-    private void DrawFileIcon(SKCanvas canvas, float x, float y, string fileName, SKPaint paint)
+    private void DrawFileIcon(SKCanvas canvas, float x, float y, string fileName)
     {
-        paint.Color = fileName.EndsWith(".cs") ? _theme.FileIconCSharp : _theme.FileIconDefault;
+        var paint = PaintCache.Shared.Fill(fileName.EndsWith(".cs") ? _theme.FileIconCSharp : _theme.FileIconDefault);
         float size = 10;
         float ty = y - size + 1;
         
@@ -177,21 +165,16 @@ public class FileExplorerComponent : IComponent
         if (!IsVisible) return;
         _maxContentWidth = 0;
 
-        using var paint = new SKPaint { Color = _theme.ExplorerBackground };
-        canvas.DrawRect(Bounds, paint);
+        var cache = PaintCache.Shared;
+        canvas.DrawRect(Bounds, cache.Fill(_theme.ExplorerBackground, antiAlias: false));
         
         var searchRect = new SKRect(Bounds.Left + 5, Bounds.Top + 5, Bounds.Right - 5, Bounds.Top + 35);
-        paint.Color = _theme.StatusBarBackground;
-        canvas.DrawRoundRect(searchRect, 4, 4, paint);
+        canvas.DrawRoundRect(searchRect, 4, 4, cache.Fill(_theme.StatusBarBackground, antiAlias: false));
         
-        if (IsFocused) {
-            paint.Style = SKPaintStyle.Stroke;
-            paint.Color = _theme.ExplorerItemActive;
-            canvas.DrawRoundRect(searchRect, 4, 4, paint);
-            paint.Style = SKPaintStyle.Fill;
-        }
+        if (IsFocused)
+            canvas.DrawRoundRect(searchRect, 4, 4, cache.Stroke(_theme.ExplorerItemActive, 0, antiAlias: false));
 
-        using var textPaint = new SKPaint { Color = _theme.Foreground, IsAntialias = true, TextSize = 13 };
+        var textPaint = cache.Fill(_theme.Foreground, textSize: 13);
         canvas.DrawText(string.IsNullOrEmpty(_searchText) && !IsFocused ? "Search..." : _searchText, 
             searchRect.Left + 10, searchRect.MidY + 5, _font, textPaint);
         
@@ -211,8 +194,7 @@ public class FileExplorerComponent : IComponent
         canvas.Restore();
         DrawScrollbars(canvas);
         
-        paint.Color = _theme.LineHighlight.WithAlpha(120);
-        canvas.DrawLine(Bounds.Right, Bounds.Top, Bounds.Right, Bounds.Bottom, paint);
+        canvas.DrawLine(Bounds.Right, Bounds.Top, Bounds.Right, Bounds.Bottom, cache.Fill(_theme.LineHighlight.WithAlpha(120), antiAlias: false));
     }
     
     private void RenderNode(SKCanvas canvas, FileNode node, ref float y, SKPaint paint)
@@ -227,18 +209,15 @@ public class FileExplorerComponent : IComponent
         {
             if (node.FullPath == _selectedFilePath)
             {
-                using var selectPaint = new SKPaint { Color = _theme.ExplorerSelection };
-                canvas.DrawRect(new SKRect(Bounds.Left, y - 18, Bounds.Right, y + 7), selectPaint);
-                
-                selectPaint.Color = _theme.ExplorerItemActive;
-                canvas.DrawRect(new SKRect(Bounds.Left, y - 18, Bounds.Left + 3, y + 7), selectPaint);
+                var cache = PaintCache.Shared;
+                canvas.DrawRect(new SKRect(Bounds.Left, y - 18, Bounds.Right, y + 7), cache.Fill(_theme.ExplorerSelection, antiAlias: false));
+                canvas.DrawRect(new SKRect(Bounds.Left, y - 18, Bounds.Left + 3, y + 7), cache.Fill(_theme.ExplorerItemActive, antiAlias: false));
             }
 
-            using var iconPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill };
             if (node.IsDirectory)
-                DrawFolderIcon(canvas, xOffset, y, node.IsExpanded, iconPaint);
+                DrawFolderIcon(canvas, xOffset, y, node.IsExpanded);
             else
-                DrawFileIcon(canvas, xOffset, y, node.Name, iconPaint);
+                DrawFileIcon(canvas, xOffset, y, node.Name);
             
             //highlight
             float currentX = xOffset + 20;
@@ -254,11 +233,8 @@ public class FileExplorerComponent : IComponent
                 currentX += _font.MeasureText(prefix);
                 
                 string match = name.Substring(startIndex, query.Length);
-                using (var highlightPaint = new SKPaint { Color = _theme.LineHighlight.WithAlpha(180) })
-                {
-                    var highlightRect = new SKRect(currentX, y - 13, currentX + _font.MeasureText(match), y + 3);
-                    canvas.DrawRect(highlightRect, highlightPaint);
-                }
+                var highlightRect = new SKRect(currentX, y - 13, currentX + _font.MeasureText(match), y + 3);
+                canvas.DrawRect(highlightRect, PaintCache.Shared.Fill(_theme.LineHighlight.WithAlpha(180), antiAlias: false));
                 
                 canvas.DrawText(match, currentX, y, _font, paint);
                 currentX += _font.MeasureText(match);
@@ -269,8 +245,8 @@ public class FileExplorerComponent : IComponent
             }
             else
             {
-                paint.Color = node.FullPath == _selectedFilePath ? SKColors.White : _theme.Foreground;
-                canvas.DrawText(node.Name, xOffset + 20, y, _font, paint); 
+                var namePaint = PaintCache.Shared.Fill(node.FullPath == _selectedFilePath ? SKColors.White : _theme.Foreground, textSize: 13);
+                canvas.DrawText(node.Name, xOffset + 20, y, _font, namePaint); 
             }
             
             
@@ -302,12 +278,7 @@ public class FileExplorerComponent : IComponent
     
     private void DrawScrollbars(SKCanvas canvas)
     {
-        using var scrollPaint = new SKPaint 
-        { 
-            Color = _theme.LineHighlight.WithAlpha(150), 
-            Style = SKPaintStyle.Fill,
-            IsAntialias = true
-        };
+        var scrollPaint = PaintCache.Shared.Fill(_theme.LineHighlight.WithAlpha(150));
 
         float totalHeight = GetTotalHeight(_rootNodes) + 60;
         if (totalHeight > Bounds.Height)
@@ -382,7 +353,7 @@ public class FileExplorerComponent : IComponent
     
     public void ClearSearch()
     {
-        _searchText = "";
+        _search.Clear();
         IsFocused = false;
         _scrollY = 0; 
         Refresh();   

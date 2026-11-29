@@ -2,15 +2,16 @@ using SkiaSharp;
 using SLText.Core.Documents;
 using SLText.Core.Engine;
 using SLText.View.Abstractions;
+using SLText.View.Rendering;
 using SLText.View.Styles;
 
 namespace SLText.View.Components;
 
-public class TabComponent : IComponent
+public class TabComponent : IComponent, IThemeable
 {
     public SKRect Bounds { get; set; }
     private readonly DocumentManager _documents;
-    private readonly SKFont _font;
+    private readonly SKFont _font = PaintCache.Shared.Font(12);
     private EditorTheme _theme = EditorTheme.Dark;
     
     private const float TabMinWidth = 130;
@@ -22,10 +23,6 @@ public class TabComponent : IComponent
     public TabComponent(DocumentManager documents)
     {
         _documents = documents;
-        
-        string fontPath = Path.Combine(AppContext.BaseDirectory, "Assets", "JetBrainsMono-Regular.ttf");
-        var typeface = File.Exists(fontPath) ? SKTypeface.FromFile(fontPath) : SKTypeface.FromFamilyName("monospace");
-        _font = new SKFont(typeface, 12);
     }
 
     public void ApplyTheme(EditorTheme theme) => _theme = theme;
@@ -34,8 +31,8 @@ public class TabComponent : IComponent
     {
         if (_documents.Documents.Count == 0) return;
 
-        using var barBg = new SKPaint { Color = _theme.StatusBarBackground };
-        canvas.DrawRect(Bounds, barBg);
+        var cache = PaintCache.Shared;
+        canvas.DrawRect(Bounds, cache.Fill(_theme.StatusBarBackground, antiAlias: false));
 
         canvas.Save();
         canvas.ClipRect(Bounds);
@@ -50,26 +47,15 @@ public class TabComponent : IComponent
 
             var tabRect = new SKRect(currentX, Bounds.Top + 5, currentX + TabMinWidth, Bounds.Bottom);
 
-            using (var tabPaint = new SKPaint { IsAntialias = true })
-            {
-                if (tab.IsDirty)
-                {
-                    tabPaint.Color = _theme.TabDirtyBackground;
-                }
-                else
-                {
-                    tabPaint.Color = isActive ? _theme.Background : _theme.LineHighlight.WithAlpha(150);
-                }
+            var tabColor = tab.IsDirty
+                ? _theme.TabDirtyBackground
+                : (isActive ? _theme.Background : _theme.LineHighlight.WithAlpha(150));
+            canvas.DrawRoundRect(tabRect, 4, 4, cache.Fill(tabColor));
 
-                canvas.DrawRoundRect(tabRect, 4, 4, tabPaint);
-            }
-
-            using (var textPaint = new SKPaint { IsAntialias = true })
             {
-                if (tab.IsDirty)
-                    textPaint.Color = _theme.TabDirtyForeground;
-                else
-                    textPaint.Color = isActive ? _theme.Foreground : _theme.Foreground.WithAlpha(150);
+                var textPaint = cache.Fill(tab.IsDirty
+                    ? _theme.TabDirtyForeground
+                    : (isActive ? _theme.Foreground : _theme.Foreground.WithAlpha(150)));
                 
                 float textY = tabRect.MidY + (_font.Size / 3);
 
@@ -85,7 +71,7 @@ public class TabComponent : IComponent
 
                 if (isActive)
                 {
-                    using var accentPaint = new SKPaint { Color = _theme.TabActiveAccent };
+                    var accentPaint = cache.Fill(_theme.TabActiveAccent, antiAlias: false);
                     var accentRect = new SKRect(tabRect.Left, tabRect.Bottom - 3, tabRect.Right, tabRect.Bottom);
                     canvas.DrawRect(accentRect, accentPaint);
 
@@ -96,8 +82,8 @@ public class TabComponent : IComponent
             currentX += TabMinWidth + 2;
         }
         
-        using var borderPaint = new SKPaint { Color = _theme.LineHighlight.WithAlpha(100) };
-        canvas.DrawLine(Bounds.Left, Bounds.Bottom, Bounds.Right, Bounds.Bottom, borderPaint);
+        canvas.DrawLine(Bounds.Left, Bounds.Bottom, Bounds.Right, Bounds.Bottom,
+            cache.Fill(_theme.LineHighlight.WithAlpha(100), antiAlias: false));
 
         canvas.Restore();
     }

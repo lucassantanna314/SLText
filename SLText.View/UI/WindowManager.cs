@@ -5,6 +5,7 @@ using SLText.Core.Documents;
 using SLText.Core.Engine;
 using SLText.Core.Input;
 using SLText.View.Components;
+using SLText.View.Controllers;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Silk.NET.Core;
@@ -47,7 +48,8 @@ public class WindowManager : IDisposable
     private IKeyboard? _activeKeyboard;
 
 
-    private EditorTheme _currentTheme = EditorTheme.Dark;
+    private readonly ThemeController _themes = new();
+    private EditorTheme _currentTheme => _themes.Current;
 
     private MouseHandler _mouseHandler;
     private ModalComponent _modal = new();
@@ -65,17 +67,7 @@ public class WindowManager : IDisposable
     private RunConfiguration? _activeConfiguration;
     private string _lastDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    private void ApplyTheme(EditorTheme theme)
-    {
-        _currentTheme = theme;
-        _editor.SetTheme(theme);
-        _statusBar.ApplyTheme(theme);
-        _explorer.ApplyTheme(theme);
-        _commandPalette.ApplyTheme(theme);
-        _tabComponent.ApplyTheme(theme);
-        _search.ApplyTheme(theme);
-        _terminal.ApplyTheme(theme);
-    }
+    private void ApplyTheme(EditorTheme theme) => _themes.Apply(theme);
 
     public WindowManager(DocumentManager documents, DocumentFactory documentFactory, InputHandler input)
     {
@@ -99,6 +91,7 @@ public class WindowManager : IDisposable
 
         _tabComponent = new TabComponent(_documents);
         _terminal = new TerminalComponent();
+        _themes.Register(_editor, _statusBar, _explorer, _commandPalette, _tabComponent, _search, _terminal, _modal);
 
         _currentFilePath = initial.FilePath;
         _documents.DocumentDirtyChanged += _ => UpdateTitle();
@@ -865,7 +858,6 @@ public class WindowManager : IDisposable
         if (_commandPalette.IsVisible)
         {
             _commandPalette.Bounds = new SKRect(0, 0, width, height);
-            _commandPalette.ApplyTheme(_currentTheme);
             _commandPalette.Render(canvas);
         }
 

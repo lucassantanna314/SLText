@@ -9,6 +9,14 @@ public class IndentGuideRenderer
     private readonly BlockAnalyzer _analyzer = new();
     private EditorTheme _theme;
 
+    // Paints reutilizados entre frames; só a cor muda.
+    private readonly SKPaint _guidePaint = new()
+    {
+        StrokeWidth = 1f,
+        PathEffect = SKPathEffect.CreateDash(new float[] { 2, 2 }, 0)
+    };
+    private readonly SKPaint _activePaint = new() { StrokeWidth = 1.5f, IsAntialias = true };
+
     public IndentGuideRenderer(EditorTheme theme)
     {
         _theme = theme;
@@ -24,12 +32,7 @@ public class IndentGuideRenderer
         float textPadding = 10;
         float startX = bounds.Left + gutterWidth + textPadding;
 
-        using var guidePaint = new SKPaint
-        {
-            Color = _theme.SelectionBackground,
-            StrokeWidth = 1f,
-            PathEffect = SKPathEffect.CreateDash(new float[] { 2, 2 }, 0)
-        };
+        _guidePaint.Color = _theme.SelectionBackground;
 
         foreach (var block in blocks)
         {
@@ -40,7 +43,7 @@ public class IndentGuideRenderer
 
             if (yEnd < bounds.Top || yStart > bounds.Bottom) continue;
 
-            canvas.DrawLine(xPos, Math.Max(yStart, bounds.Top), xPos, Math.Min(yEnd, bounds.Bottom), guidePaint);
+            canvas.DrawLine(xPos, Math.Max(yStart, bounds.Top), xPos, Math.Min(yEnd, bounds.Bottom), _guidePaint);
         }
 
         var activeBlock = blocks
@@ -50,18 +53,13 @@ public class IndentGuideRenderer
 
         if (activeBlock != null)
         {
-            using var activePaint = new SKPaint
-            {
-                Color = _theme.SelectionBackground.WithAlpha(100),
-                StrokeWidth = 1.5f,
-                IsAntialias = true
-            };
+            _activePaint.Color = _theme.SelectionBackground.WithAlpha(100);
 
             float xPos = startX + (activeBlock.IndentLevel * charWidth);
             float yStart = bounds.Top + (activeBlock.StartLine * lineHeight) - scrollY + lineHeight;
             float yEnd = bounds.Top + (activeBlock.EndLine * lineHeight) - scrollY;
 
-            canvas.DrawLine(xPos, Math.Max(yStart, bounds.Top), xPos, Math.Min(yEnd, bounds.Bottom), activePaint);
+            canvas.DrawLine(xPos, Math.Max(yStart, bounds.Top), xPos, Math.Min(yEnd, bounds.Bottom), _activePaint);
         }
     }
 

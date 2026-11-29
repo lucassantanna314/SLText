@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Silk.NET.Input;
+using SLText.View.Rendering;
 using SkiaSharp;
 using SLText.Core.Engine;
 using SLText.View.Abstractions;
@@ -13,7 +14,8 @@ public class TerminalInstance
     public TerminalService Service { get; } = new(new SLText.View.Services.SystemProcessRunner());
     public List<string> OutputLines { get; } = new();
     public List<string> CommandHistory { get; } = new();
-    public string CurrentInput { get; set; } = "";
+    public TextInputField Input { get; } = new();
+    public string CurrentInput { get => Input.Text; set => Input.SetText(value); }
     public int HistoryIndex { get; set; } = -1;
     public float ScrollY { get; set; } = 0;
     public DateTime LastDataReceived { get; set; } = DateTime.MinValue;
@@ -27,13 +29,13 @@ public class TerminalInstance
     }
 }
 
-public class TerminalComponent : IComponent
+public class TerminalComponent : IComponent, IThemeable
 {
     public SKRect Bounds { get; set; }
     public bool IsVisible { get; set; } = false;
     public float Height { get; set; } = 200;
     
-    private readonly SKFont _font;
+    private readonly SKFont _font = PaintCache.Shared.Font(13);
     private EditorTheme _theme = EditorTheme.Dark;
     private const float LineSpacing = 5;
     private const float TabHeight = 35; 
@@ -59,10 +61,6 @@ public class TerminalComponent : IComponent
     
     public TerminalComponent()
     {
-        string fontPath = Path.Combine(AppContext.BaseDirectory, "Assets", "JetBrainsMono-Regular.ttf");
-        var typeface = File.Exists(fontPath) ? SKTypeface.FromFile(fontPath) : SKTypeface.FromFamilyName("monospace");
-        _font = new SKFont(typeface, 13);
-        
         CreateNewTab("bash", forceNew: true);
     }
     
@@ -211,14 +209,12 @@ public class TerminalComponent : IComponent
         }
         else if (text == "Backspace")
         {
-            if (term.CurrentInput.Length > 0) {
-                term.CurrentInput = term.CurrentInput[..^1];
-                term.Service.SendCommand("\x7f"); 
-            }
+            if (term.Input.Backspace())
+                term.Service.SendCommand("\x7f");
         }
         else if (text.Length == 1) 
         {
-            term.CurrentInput += text;
+            term.Input.Insert(text);
             term.Service.SendCommand(text);
         }
     }
@@ -228,12 +224,11 @@ public class TerminalComponent : IComponent
         if (!IsVisible || _terminals.Count == 0) return;
 
         // Fundo
-        using var bgPaint = new SKPaint { Color = _theme.Background.WithAlpha(235) };
-        canvas.DrawRect(Bounds, bgPaint);
+        var cache = PaintCache.Shared;
+        canvas.DrawRect(Bounds, cache.Fill(_theme.Background.WithAlpha(235), antiAlias: false));
 
         // Borda superior (Splitter)
-        using var borderPaint = new SKPaint { Color = _theme.LineHighlight };
-        canvas.DrawLine(Bounds.Left, Bounds.Top, Bounds.Right, Bounds.Top, borderPaint);
+        canvas.DrawLine(Bounds.Left, Bounds.Top, Bounds.Right, Bounds.Top, cache.Fill(_theme.LineHighlight, antiAlias: false));
         
         RenderTabs(canvas);
         
@@ -244,8 +239,6 @@ public class TerminalComponent : IComponent
         float x = Bounds.Left + 10;
         float lineHeight = _font.Size + LineSpacing;
         float startY = contentBounds.Top + 20 - ActiveTerminal.ScrollY;
-
-        using var textPaint = new SKPaint { Color = _theme.Foreground, IsAntialias = true };
 
         lock (ActiveTerminal.OutputLines)
         {
@@ -259,8 +252,7 @@ public class TerminalComponent : IComponent
 
                 if (line.Contains("@") && line.Contains(":"))
                 {
-                    textPaint.Color = _theme.Keyword;
-                    canvas.DrawText(line, currentX, lineY, _font, textPaint);
+                    canvas.DrawText(line, currentX, lineY, _font, cache.Fill(_theme.Keyword));
                     continue;
                 }
 
@@ -269,20 +261,21 @@ public class TerminalComponent : IComponent
                 {
                     string upperWord = word.ToUpper();
         
+                    SKColor wordColor;
                     if (upperWord.Contains("ERROR") || upperWord.Contains("FAIL") || upperWord.Contains("FATAL"))
-                        textPaint.Color = SKColors.Salmon; 
+                        wordColor = SKColors.Salmon; 
                     else if (upperWord.Contains("WARN") || upperWord.Contains("WARNING"))
-                        textPaint.Color = SKColors.Khaki; 
+                        wordColor = SKColors.Khaki; 
                     else if (upperWord.Contains("INFO") || upperWord.Contains("SUCCESS"))
-                        textPaint.Color = SKColors.LightGreen; 
+                        wordColor = SKColors.LightGreen; 
                     else if (word.StartsWith("http://") || word.StartsWith("https://") || word.Contains("/"))
-                        textPaint.Color = SKColors.SkyBlue; 
+                        wordColor = SKColors.SkyBlue; 
                     else if (upperWord.Contains("SHEDULER") || upperWord.Contains("TASK"))
-                        textPaint.Color = _theme.Method; 
+                        wordColor = _theme.Method; 
                     else
-                        textPaint.Color = _theme.Foreground; 
+                        wordColor = _theme.Foreground; 
 
-                    canvas.DrawText(word + " ", currentX, lineY, _font, textPaint);
+                    canvas.DrawText(word + " ", currentX, lineY, _font, cache.Fill(wordColor));
                     currentX += _font.MeasureText(word + " ");
                 }
             }
@@ -292,8 +285,7 @@ public class TerminalComponent : IComponent
                 string lastLine = ActiveTerminal.OutputLines[^1];
                 float lastLineY = startY + ((ActiveTerminal.OutputLines.Count - 1) * lineHeight);
                 float lineWidth = _font.MeasureText(lastLine);
-                using var cursorPaint = new SKPaint { Color = _theme.Cursor };
-                canvas.DrawRect(x + lineWidth + 2, lastLineY + 2, 8, 2, cursorPaint);
+                canvas.DrawRect(x + lineWidth + 2, lastLineY + 2, 8, 2, cache.Fill(_theme.Cursor, antiAlias: false));
             }
         }
         
@@ -312,11 +304,7 @@ public class TerminalComponent : IComponent
     
         if (totalHeight <= contentHeight) return;
 
-        using var scrollPaint = new SKPaint { 
-            Color = _theme.LineHighlight.WithAlpha(150),
-            Style = SKPaintStyle.Fill,
-            IsAntialias = true
-        };
+        var scrollPaint = PaintCache.Shared.Fill(_theme.LineHighlight.WithAlpha(150));
 
         float viewRatio = contentHeight / totalHeight;
         float barHeight = Math.Max(20, contentHeight * viewRatio);
@@ -329,8 +317,8 @@ public class TerminalComponent : IComponent
     private void RenderTabs(SKCanvas canvas)
     {
         float currentX = Bounds.Left;
-        using var barBg = new SKPaint { Color = _theme.StatusBarBackground };
-        canvas.DrawRect(Bounds.Left, Bounds.Top, Bounds.Width, TabHeight, barBg);
+        var cache = PaintCache.Shared;
+        canvas.DrawRect(Bounds.Left, Bounds.Top, Bounds.Width, TabHeight, cache.Fill(_theme.StatusBarBackground, antiAlias: false));
 
         for (int i = 0; i < _terminals.Count; i++)
         {
@@ -338,28 +326,17 @@ public class TerminalComponent : IComponent
             bool isActive = i == _activeTabIndex;
             var tabRect = new SKRect(currentX, Bounds.Top, currentX + TabWidth, Bounds.Top + TabHeight);
 
-            using var tabP = new SKPaint { Color = isActive ? _theme.Background : SKColors.Transparent };
-            canvas.DrawRect(tabRect, tabP);
+            canvas.DrawRect(tabRect, cache.Fill(isActive ? _theme.Background : SKColors.Transparent, antiAlias: false));
 
             bool isBusy = (DateTime.Now - term.LastDataReceived).TotalSeconds < 2;
 
             if (isBusy)
             {
-                using var activePaint = new SKPaint 
-                { 
-                    Color = SKColors.LightGreen.WithAlpha((byte)(_cursorVisible ? 255 : 150)), 
-                    IsAntialias = true,
-                    Style = SKPaintStyle.Fill
-                };
-            
-                canvas.DrawCircle(tabRect.Left + 10, tabRect.MidY, 3.5f, activePaint);
+                canvas.DrawCircle(tabRect.Left + 10, tabRect.MidY, 3.5f,
+                    cache.Fill(SKColors.LightGreen.WithAlpha((byte)(_cursorVisible ? 255 : 150))));
             }
 
-            using var textP = new SKPaint { 
-                Color = isActive ? _theme.Foreground : _theme.Foreground.WithAlpha(150), 
-                IsAntialias = true,
-                TextSize = _font.Size
-            };
+            var textP = cache.Fill(isActive ? _theme.Foreground : _theme.Foreground.WithAlpha(150));
     
             string title = term.Title;
             if (title.Length > 10) title = title.Substring(0, 8) + "..";
@@ -370,14 +347,12 @@ public class TerminalComponent : IComponent
             canvas.DrawText("×", tabRect.Right - 20, tabRect.MidY + 5, _font, textP);
 
             if (isActive) {
-                using var accent = new SKPaint { Color = _theme.TabActiveAccent };
-                canvas.DrawRect(tabRect.Left, tabRect.Bottom - 2, TabWidth, 2, accent);
+                canvas.DrawRect(tabRect.Left, tabRect.Bottom - 2, TabWidth, 2, cache.Fill(_theme.TabActiveAccent, antiAlias: false));
             }
             currentX += TabWidth + 1;
         }
 
-        using var plusP = new SKPaint { Color = _theme.Foreground.WithAlpha(180), IsAntialias = true };
-        canvas.DrawText("+", currentX + 10, Bounds.Top + TabHeight/2 + 6, _font, plusP);
+        canvas.DrawText("+", currentX + 10, Bounds.Top + TabHeight/2 + 6, _font, cache.Fill(_theme.Foreground.WithAlpha(180)));
     }
     
     private void AutoScrollToBottom() {
