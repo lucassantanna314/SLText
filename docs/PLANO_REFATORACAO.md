@@ -42,7 +42,7 @@
 ### 0.5 Quadro de progresso (atualizar a cada fase)
 - [x] F0 Fundação de testes
 - [x] F1a Buffer/Cursor/Undo · [x] F1b Comandos · [x] F1c Arquivos/Input/Serviços
-- [ ] R1 Abstrações · [ ] R2 Documentos · [ ] R3 Input/Registry · [ ] R4 Busca/Buffer
+- [x] R1 Abstrações · [ ] R2 Documentos · [ ] R3 Input/Registry · [ ] R4 Busca/Buffer
 - [ ] V1 Base de componentes · [ ] V2 Layout/Hosting · [ ] V3 Roteamento · [ ] V4 Controllers/Composição
 - [ ] T1 Componentes · [ ] T2 Editor/Render · [ ] T3 Input/Controllers
 - [ ] F5 Fechamento (README, cobertura, CI)
