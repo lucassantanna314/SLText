@@ -98,3 +98,17 @@ Testes de componentes da View (`SLText.View.Tests/Components`): Tab, StatusBar, 
 5. `TerminalOutputParser`: fora do Windows toda saida antes do primeiro `$`/`#` e descartada, inclusive o texto do prompt que precede o `$` (`user@h:~$ ` vira `$ `). Teste de saida via `FakeProcessRunner` precisa comecar com `$`.
 6. Testabilidade: `TerminalService.ReadStream` usa `Task.Run` bloqueante (2 threads do pool por aba) e `FakeShellProcess` so libera no `Kill`; processos de outros testes que nunca sao encerrados esgotavam o pool e faziam a entrega de saida passar de 5 s. O teste de terminal eleva `ThreadPool.SetMinThreads`. Sugestao: `TaskCreationOptions.LongRunning` no servico.
 7. `ModalComponent.HandleClick` fora dos botoes consome o clique e mantem o modal aberto (intencional, fixado). `FileExplorerComponent.OnMouseDown` calcula a area das barras de rolagem sobre `_rootNodes`, ignorando a lista filtrada.
+
+## T2
+
+Testes do editor e estilos da View (`SLText.View.Tests/Editor/**`, `Styles/**`; render em `SKBitmap` raster, sem janela/GL).
+
+1. Bug: `HtmlDefinition` (linha 15) e `XmlDefinition` (linha 11) tem a regra de comentario com padrao vazio (`@""`); provavelmente era `<!--.*?-->`. Comentarios HTML/XML nao sao destacados e a regex vazia casa tamanho 0 em toda posicao. Fixado em `SyntaxProviderTests.MarkupComment_RuleHasEmptyPattern_...`. Sugestao: restaurar o padrao `<!--.*?-->` (com `(?s)` se multilinha).
+2. `SharedRules.GetCssRules` (valor): `(?<=:\s*)[^;{}]+` casa com o espaco inicial (`" red"`), colorindo o espaco. Inocuo visualmente; fixado em `Css_Value_IncludesLeadingSpace`.
+3. `GutterRenderer` reconhece `[Fact]/[Test]/[TestMethod]` para o icone, mas `EditorComponent.HandleGutterClick` (e o `TestAttributeRegex` do proprio Gutter, nao usado) inclui `[TestClass]`; clicar em `[TestClass]` dispara run sem icone. Regex duplicada em dois arquivos.
+4. `GutterRenderer.Render` calcula a largura pelo ultimo numero de linha *visivel* (`visibleLineNumbers[^1]`), nao pelo total; `EditorComponent` passa todas as linhas, entao coincide com `GetGutterWidth`.
+5. `CursorManager.SetPosition` limita a linha ao buffer, logo `BracketRenderer` nunca recebe linha fora do intervalo na pratica.
+6. `EditorComponent.ApplyScroll` usa 10px fixos por caractere (`maxChars * 10`) para o maximo horizontal, enquanto as scrollbars usam `MeasureText(" ")`: inconsistencia com fontes de largura diferente de 10.
+7. `EditorComponent.Render/ApplyScroll/OnMouseDown` usam `GetLines().Max(...)`: lancam se o buffer devolvesse zero linhas (hoje o `TextBuffer` sempre tem >= 1).
+8. Seam ausente: `EditorComponent` instancia `SyntaxProvider` e usa `PaintCache.Shared` diretamente; testado via render raster/hash de pixels, sem injecao.
+
