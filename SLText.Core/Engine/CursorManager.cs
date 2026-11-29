@@ -37,6 +37,10 @@ public class CursorManager
     }
 
 
+    /// <summary>Encaixa a coluna na fronteira de grapheme cluster anterior (ou igual).</summary>
+    private int SnapColumn(int line, int column) =>
+        GraphemeBoundaries.Snap(_buffer.GetLineSpan(line), column);
+
     public void MoveUp()
     {
         Line = Math.Max(0, Line - 1);
@@ -53,7 +57,7 @@ public class CursorManager
     {
         if (Column > 0)
         {
-            Column--;
+            Column = GraphemeBoundaries.Prev(_buffer.GetLineSpan(Line), Column);
         }
         else if (Line > 0)
         {
@@ -67,7 +71,7 @@ public class CursorManager
     {
         if (Column < _buffer.GetLineLength(Line))
         {
-            Column++;
+            Column = GraphemeBoundaries.Next(_buffer.GetLineSpan(Line), Column);
         }
         else if (Line < _buffer.LineCount - 1)
         {
@@ -80,24 +84,24 @@ public class CursorManager
     public void SetPosition(int line, int column)
     {
         Line = Math.Clamp(line, 0, _buffer.LineCount - 1);
-        Column = Math.Clamp(column, 0, _buffer.GetLineLength(Line));
+        Column = SnapColumn(Line, Math.Clamp(column, 0, _buffer.GetLineLength(Line)));
         _desiredColumn = Column;
     }
     
     public void SetSelection(int startLine, int startCol, int endLine, int endCol)
     {
         _anchorLine = Math.Clamp(startLine, 0, _buffer.LineCount - 1);
-        _anchorColumn = Math.Clamp(startCol, 0, _buffer.GetLineLength(_anchorLine.Value));
+        _anchorColumn = SnapColumn(_anchorLine.Value, Math.Clamp(startCol, 0, _buffer.GetLineLength(_anchorLine.Value)));
 
         Line = Math.Clamp(endLine, 0, _buffer.LineCount - 1);
-        Column = Math.Clamp(endCol, 0, _buffer.GetLineLength(Line));
+        Column = SnapColumn(Line, Math.Clamp(endCol, 0, _buffer.GetLineLength(Line)));
     
         _desiredColumn = Column;
     }
 
     private void UpdateColumnToDesired()
     {
-        Column = Math.Min(_desiredColumn, _buffer.GetLineLength(Line));
+        Column = SnapColumn(Line, Math.Min(_desiredColumn, _buffer.GetLineLength(Line)));
     }
 
     public void Insert(char c)
@@ -135,6 +139,7 @@ public class CursorManager
     {
         _anchorLine = newAnchorLine;
         Line = newCursorLine;
+        Column = SnapColumn(Line, Column);
         _desiredColumn = Column; 
     }
     

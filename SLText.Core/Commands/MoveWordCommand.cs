@@ -45,6 +45,7 @@ public class MoveWordCommand : ICommand
 
         bool isLetterOrDigit = char.IsLetterOrDigit(text[i - 1]);
         while (i > 0 && !char.IsWhiteSpace(text[i - 1]) && char.IsLetterOrDigit(text[i - 1]) == isLetterOrDigit) i--;
+        i = GraphemeBoundaries.Snap(_buffer.GetLineSpan(line), i);
 
         _cursor.SetPosition(line, i);
     }
@@ -69,6 +70,7 @@ public class MoveWordCommand : ICommand
 
         bool isLetterOrDigit = char.IsLetterOrDigit(text[i]);
         while (i < lineLength && !char.IsWhiteSpace(text[i]) && char.IsLetterOrDigit(text[i]) == isLetterOrDigit) i++;
+        i = GraphemeBoundaries.SnapForward(_buffer.GetLineSpan(line), i);
 
         _cursor.SetPosition(line, i);
     }

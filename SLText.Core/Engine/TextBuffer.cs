@@ -119,7 +119,8 @@ public class TextBuffer
 
         if (column > 0)
         {
-            _lines[line].RemoveAt(column - 1);
+            int start = GraphemeBoundaries.Prev(CollectionsMarshal.AsSpan(_lines[line]), column);
+            _lines[line].RemoveRange(start, column - start);
         }
         else if (line > 0)
         {
@@ -135,7 +136,10 @@ public class TextBuffer
 
         if (column < _lines[line].Count)
         {
-            _lines[line].RemoveAt(column);
+            var span = CollectionsMarshal.AsSpan(_lines[line]);
+            int start = GraphemeBoundaries.Snap(span, column);
+            int end = GraphemeBoundaries.Next(span, column);
+            _lines[line].RemoveRange(start, end - start);
         }
         else if (line < _lines.Count - 1)
         {

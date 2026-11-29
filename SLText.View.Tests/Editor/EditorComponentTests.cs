@@ -249,6 +249,19 @@ public class EditorComponentTests
     }
 
     [Fact]
+    public void ClickOnEmojiLine_NeverLeavesCursorInsideCluster()
+    {
+        var (e, doc) = Make("a😀😀b");
+        float gutter = e.GetGutterWidth();
+        for (float dx = 0; dx < 120; dx += 3)
+        {
+            var (line, col) = e.GetTextPositionFromMouse(gutter + dx, 5);
+            doc.Cursor.SetPosition(line, col);
+            Assert.Contains(doc.Cursor.Column, new[] { 0, 1, 3, 5, 6 });
+        }
+    }
+
+    [Fact]
     public void GetTextPositionFromMouse_UsesBoundsOffset()
     {
         var (e, _) = Make();

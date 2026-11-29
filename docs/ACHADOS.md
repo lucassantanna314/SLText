@@ -6,8 +6,6 @@ foram corrigidos; o log detalhado de cada fase (F1a–T3, correções) está no 
 
 ## Decisões de escopo (não são bugs)
 
-- **Colunas em UTF-16:** emoji/surrogates ocupam 2 colunas no cursor e o Backspace pode apagar só metade.
-  Corrigir exige mudar o modelo do buffer (grapheme/rune).
 - **`BlockAnalyzer`:** strings multilinha (verbatim, raw, template) ainda contam chaves.
 
 ## Dívida técnica
@@ -22,3 +20,8 @@ foram corrigidos; o log detalhado de cada fase (F1a–T3, correções) está no 
 - `InputHandler._dialogs` só é atribuído, nunca lido.
 - `Undo` vazio nos comandos que não alteram texto (`MoveWord`, `MoveLines`, `ResetZoom`, `Anonymous`,
   `SearchTrigger`) — por desenho.
+- **Limitações restantes do cursor por grapheme cluster:** o clique converte pixel em coluna assumindo largura
+  fixa de caractere e depois encaixa na fronteira (com emoji, mais largo, o ponto clicado pode ficar levemente
+  deslocado); a busca seleciona por `term.Length` (um termo que termina no meio de um cluster encaixa para
+  trás); colar não encaixa o cursor depois de inserir; `GraphemeBoundaries.Snap` varre a linha desde o início
+  (O(n)) quando há clusters, ASCII puro continua sem alocação.
