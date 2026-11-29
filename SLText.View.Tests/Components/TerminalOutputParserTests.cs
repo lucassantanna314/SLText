@@ -224,4 +224,91 @@ public class TerminalOutputParserTests
         Assert.True(called);
         Assert.True((DateTime.Now - t.LastDataReceived).TotalSeconds < 5);
     }
+
+    // ---------- cores ANSI (SGR) ----------
+
+    private static TermStyle StyleAt(TerminalInstance t, int line, int col) => t.StylesFor(line)![col];
+
+    [Fact]
+    public void Append_BasicForegroundColor_StylesOnlyTheColoredChars()
+    {
+        var t = Term();
+        TerminalOutputParser.Append(t, "\x1b[31mred\x1b[0m plain");
+        Assert.Equal(new[] { "red plain" }, t.OutputLines);
+        for (int i = 0; i < 3; i++) Assert.Equal(AnsiPalette.Basic(1), StyleAt(t, 0, i).Fg);
+        for (int i = 3; i < 9; i++) Assert.Equal(default, StyleAt(t, 0, i));
+    }
+
+    [Fact]
+    public void Append_TruecolorForegroundAndBackground_AreParsed()
+    {
+        var t = Term();
+        TerminalOutputParser.Append(t, "\x1b[48;2;249;226;175;38;2;17;17;27mAB\x1b[0m");
+        var st = StyleAt(t, 0, 0);
+        Assert.Equal(new SkiaSharp.SKColor(17, 17, 27), st.Fg);
+        Assert.Equal(new SkiaSharp.SKColor(249, 226, 175), st.Bg);
+        Assert.Equal(st, StyleAt(t, 0, 1));
+    }
+
+    [Fact]
+    public void Append_Color256_UsesCubeAndGrayscale()
+    {
+        var t = Term();
+        TerminalOutputParser.Append(t, "\x1b[38;5;196mA\x1b[38;5;244mB\x1b[38;5;2mC");
+        Assert.Equal(new SkiaSharp.SKColor(255, 0, 0), StyleAt(t, 0, 0).Fg);          // 196 = cubo (5,0,0)
+        Assert.Equal(new SkiaSharp.SKColor(128, 128, 128), StyleAt(t, 0, 1).Fg);      // 244 = cinza 8+10*12
+        Assert.Equal(AnsiPalette.Basic(2), StyleAt(t, 0, 2).Fg);                      // 0-15 = paleta básica
+    }
+
+    [Fact]
+    public void Append_BrightColorsBoldReverseAndResets()
+    {
+        var t = Term();
+        TerminalOutputParser.Append(t, "\x1b[92mA\x1b[1mB\x1b[7mC\x1b[22mD\x1b[27mE\x1b[39mF\x1b[mG");
+        Assert.Equal(AnsiPalette.Basic(10), StyleAt(t, 0, 0).Fg);
+        Assert.True(StyleAt(t, 0, 1).Bold);
+        Assert.True(StyleAt(t, 0, 2).Reverse);
+        Assert.False(StyleAt(t, 0, 3).Bold);
+        Assert.True(StyleAt(t, 0, 3).Reverse);
+        Assert.False(StyleAt(t, 0, 4).Reverse);
+        Assert.Null(StyleAt(t, 0, 5).Fg);          // 39 = cor padrão
+        Assert.Equal(default, StyleAt(t, 0, 6));   // ESC[m = reset
+    }
+
+    [Fact]
+    public void Append_StyleSurvivesNewLinesAndChunkBoundaries()
+    {
+        var t = Term();
+        TerminalOutputParser.Append(t, "\x1b[3");
+        TerminalOutputParser.Append(t, "2mgreen\nstill");
+        Assert.Equal(AnsiPalette.Basic(2), StyleAt(t, 0, 0).Fg);
+        Assert.Equal(AnsiPalette.Basic(2), StyleAt(t, 1, 0).Fg);
+    }
+
+    [Fact]
+    public void Append_StylesStayAlignedWithText_ThroughOverwriteBackspaceAndErase()
+    {
+        var t = Term();
+        TerminalOutputParser.Append(t, "abcdef");
+        TerminalOutputParser.Append(t, "\r\x1b[31mXY");                 // sobrescreve as 2 primeiras
+        Assert.Equal("XYcdef", t.OutputLines[0]);
+        Assert.Equal(AnsiPalette.Basic(1), StyleAt(t, 0, 1).Fg);
+        Assert.Equal(default, StyleAt(t, 0, 2));
+        TerminalOutputParser.Append(t, "\x1b[0m\x1b[C\x1b[K");            // cursor na col 3: apaga dali ao fim
+        Assert.Equal("XYc", t.OutputLines[0]);
+        Assert.Equal(3, t.StylesFor(0)!.Count);
+        TerminalOutputParser.Append(t, "\b");                             // backspace no fim
+        Assert.Equal("XY", t.OutputLines[0]);
+        Assert.Equal(2, t.StylesFor(0)!.Count);
+    }
+
+    [Fact]
+    public void ClearOutput_ResetsLinesAndStyles()
+    {
+        var t = Term();
+        TerminalOutputParser.Append(t, "\x1b[31mred\nmore");
+        t.ClearOutput();
+        Assert.Equal(new[] { "" }, t.OutputLines);
+        Assert.Empty(t.StylesFor(0)!);
+    }
 }

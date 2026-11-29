@@ -44,6 +44,7 @@ public class TerminalComponent : IComponent, IThemeable
     {
         _runner = runner;
         _fileSystem = fileSystem;
+        Task.Run(GlyphFallback.Shared.Warmup);   // procura a Nerd Font fora da thread de render
         CreateNewTab("bash", forceNew: true);
     }
     
@@ -58,14 +59,11 @@ public class TerminalComponent : IComponent, IThemeable
                 if (existing != null)
                 {
                     _activeTabIndex = _terminals.IndexOf(existing);
-                    lock(existing.OutputLines)
-                    {
-                        existing.OutputLines.Clear();
-                        existing.OutputLines.Add("");
-                    }
+                    lock(existing.OutputLines) existing.ClearOutput();
                     existing.Service.Restart(workingDirectory ?? _currentWorkingDirectory);
                     existing.InitialCleanupDone = false;
                     existing.PendingPromptLine = "";
+                    existing.CurrentStyle = default;
                     existing.CursorColumn = -1;
                     existing.IsInEscape = false;
                     existing.IsInOsc = false;
@@ -115,7 +113,7 @@ public class TerminalComponent : IComponent, IThemeable
         {
             string cmd = term.CurrentInput.Trim().ToLower();
             if (cmd == "clear") {
-                lock (term.OutputLines) { term.OutputLines.Clear(); term.OutputLines.Add(""); }
+                lock (term.OutputLines) term.ClearOutput();
                 term.Service.SendCommand("\n");
                 term.CurrentInput = "";
                 return;
@@ -165,44 +163,15 @@ public class TerminalComponent : IComponent, IThemeable
                 float lineY = startY + (i * lineHeight);
                 if (lineY < contentBounds.Top - lineHeight || lineY > contentBounds.Bottom + lineHeight) continue;
 
-                string line = ActiveTerminal.OutputLines[i];
-                float currentX = x;
-
-                if (line.Contains("@") && line.Contains(":"))
-                {
-                    canvas.DrawText(line, currentX, lineY, _font, cache.Fill(_theme.Keyword));
-                    continue;
-                }
-
-                string[] words = line.Split(' ');
-                foreach (var word in words)
-                {
-                    string upperWord = word.ToUpper();
-        
-                    SKColor wordColor;
-                    if (upperWord.Contains("ERROR") || upperWord.Contains("FAIL") || upperWord.Contains("FATAL"))
-                        wordColor = SKColors.Salmon; 
-                    else if (upperWord.Contains("WARN") || upperWord.Contains("WARNING"))
-                        wordColor = SKColors.Khaki; 
-                    else if (upperWord.Contains("INFO") || upperWord.Contains("SUCCESS"))
-                        wordColor = SKColors.LightGreen; 
-                    else if (word.StartsWith("http://") || word.StartsWith("https://") || word.Contains("/"))
-                        wordColor = SKColors.SkyBlue; 
-                    else if (upperWord.Contains("SHEDULER") || upperWord.Contains("TASK"))
-                        wordColor = _theme.Method; 
-                    else
-                        wordColor = _theme.Foreground; 
-
-                    canvas.DrawText(word + " ", currentX, lineY, _font, cache.Fill(wordColor));
-                    currentX += _font.MeasureText(word + " ");
-                }
+                TerminalLineRenderer.Draw(canvas, ActiveTerminal.OutputLines[i], ActiveTerminal.StylesFor(i),
+                    x, lineY, _font, _theme);
             }
 
             if (_cursorVisible && ActiveTerminal.OutputLines.Count > 0)
             {
                 string lastLine = ActiveTerminal.OutputLines[^1];
                 float lastLineY = startY + ((ActiveTerminal.OutputLines.Count - 1) * lineHeight);
-                float lineWidth = _font.MeasureText(lastLine);
+                float lineWidth = TerminalLineRenderer.Measure(lastLine, _font);
                 canvas.DrawRect(x + lineWidth + 2, lastLineY + 2, 8, 2, cache.Fill(_theme.Cursor, antiAlias: false));
             }
         }

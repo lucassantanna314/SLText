@@ -78,6 +78,8 @@ public static class TerminalOutputParser
     {
         if (args.Length > 0 && !char.IsDigit(args[0]) && args[0] != ';') return;   // modos privados (?2004h...)
 
+        if (final == 'm') { ApplySgr(term, args); return; }
+
         int n = args.Length == 0 || !int.TryParse(args.Split(';')[0], out int parsed) ? -1 : parsed;
         string line = CurrentLine(term);
         int col = Column(term, line);
@@ -88,11 +90,82 @@ public static class TerminalOutputParser
             case 'D': SetColumn(term, line, col - Math.Max(1, n)); break;
             case 'G': SetColumn(term, line, Math.Max(1, n) - 1); break;
             case 'K':
-                if (n <= 0) { term.OutputLines[^1] = line[..col]; SetColumn(term, term.OutputLines[^1], col); }
-                else if (n == 1) term.OutputLines[^1] = new string(' ', col) + line[col..];
-                else { term.OutputLines[^1] = ""; term.CursorColumn = -1; }
+                var styles = CurrentStyles(term, line);
+                if (n <= 0)
+                {
+                    term.OutputLines[^1] = line[..col];
+                    styles.RemoveRange(col, styles.Count - col);
+                    SetColumn(term, term.OutputLines[^1], col);
+                }
+                else if (n == 1)
+                {
+                    term.OutputLines[^1] = new string(' ', col) + line[col..];
+                    for (int i = 0; i < col; i++) styles[i] = default;
+                }
+                else { term.OutputLines[^1] = ""; styles.Clear(); term.CursorColumn = -1; }
                 break;
         }
+    }
+
+    // ---------- cores (SGR) ----------
+
+    private static void ApplySgr(TerminalInstance term, string args)
+    {
+        int[] p = args.Length == 0
+            ? new[] { 0 }
+            : args.Split(';').Select(a => int.TryParse(a, out int v) ? v : 0).ToArray();
+        var st = term.CurrentStyle;
+
+        for (int i = 0; i < p.Length; i++)
+        {
+            int code = p[i];
+            switch (code)
+            {
+                case 0: st = default; break;
+                case 1: st = st with { Bold = true }; break;
+                case 22: st = st with { Bold = false }; break;
+                case 7: st = st with { Reverse = true }; break;
+                case 27: st = st with { Reverse = false }; break;
+                case 39: st = st with { Fg = null }; break;
+                case 49: st = st with { Bg = null }; break;
+                case >= 30 and <= 37: st = st with { Fg = AnsiPalette.Basic(code - 30) }; break;
+                case >= 40 and <= 47: st = st with { Bg = AnsiPalette.Basic(code - 40) }; break;
+                case >= 90 and <= 97: st = st with { Fg = AnsiPalette.Basic(code - 90 + 8) }; break;
+                case >= 100 and <= 107: st = st with { Bg = AnsiPalette.Basic(code - 100 + 8) }; break;
+                case 38 or 48:
+                    var color = ReadExtendedColor(p, ref i);
+                    if (color != null) st = code == 38 ? st with { Fg = color } : st with { Bg = color };
+                    break;
+            }
+        }
+
+        term.CurrentStyle = st;
+    }
+
+    /// <summary>Lê "5;n" (256 cores) ou "2;r;g;b" (truecolor) depois de 38/48; avança o índice.</summary>
+    private static SkiaSharp.SKColor? ReadExtendedColor(int[] p, ref int i)
+    {
+        if (i + 1 >= p.Length) return null;
+        int mode = p[++i];
+        if (mode == 5 && i + 1 < p.Length) return AnsiPalette.Color256(p[++i]);
+        if (mode == 2 && i + 3 < p.Length)
+        {
+            var c = new SkiaSharp.SKColor((byte)p[i + 1], (byte)p[i + 2], (byte)p[i + 3]);
+            i += 3;
+            return c;
+        }
+        return null;
+    }
+
+    /// <summary>Estilos da última linha, sincronizados com o texto (corrige limpezas externas das linhas).</summary>
+    private static List<TermStyle> CurrentStyles(TerminalInstance term, string line)
+    {
+        while (term.LineStyles.Count < term.OutputLines.Count) term.LineStyles.Add(new List<TermStyle>());
+        while (term.LineStyles.Count > term.OutputLines.Count) term.LineStyles.RemoveAt(term.LineStyles.Count - 1);
+        var styles = term.LineStyles[^1];
+        while (styles.Count < line.Length) styles.Add(default);
+        if (styles.Count > line.Length) styles.RemoveRange(line.Length, styles.Count - line.Length);
+        return styles;
     }
 
     // ---------- texto e cursor ----------
@@ -121,15 +194,22 @@ public static class TerminalOutputParser
 
         if (c == '\n')
         {
+            CurrentStyles(term, line);
             term.OutputLines.Add("");
+            term.LineStyles.Add(new List<TermStyle>());
             term.CursorColumn = -1;
             return;
         }
 
+        var styles = CurrentStyles(term, line);
+
         if (c == '\b' || c == '\x7f')
         {
             // No fim da linha apaga o último caractere (eco "\b \b"); no meio só anda para a esquerda.
-            if (term.CursorColumn < 0) term.OutputLines[^1] = line.Length > 0 ? line[..^1] : line;
+            if (term.CursorColumn < 0)
+            {
+                if (line.Length > 0) { term.OutputLines[^1] = line[..^1]; styles.RemoveAt(styles.Count - 1); }
+            }
             else SetColumn(term, line, term.CursorColumn - 1);
             return;
         }
@@ -137,7 +217,16 @@ public static class TerminalOutputParser
         if (c < 32 && c != '\t') return;
 
         int col = Column(term, line);
-        term.OutputLines[^1] = col >= line.Length ? line + c : line[..col] + c + line[(col + 1)..];
+        if (col >= line.Length)
+        {
+            term.OutputLines[^1] = line + c;
+            styles.Add(term.CurrentStyle);
+        }
+        else
+        {
+            term.OutputLines[^1] = line[..col] + c + line[(col + 1)..];
+            styles[col] = term.CurrentStyle;
+        }
         SetColumn(term, term.OutputLines[^1], col + 1);
     }
 
@@ -180,7 +269,9 @@ public static class TerminalOutputParser
     private static void FlushPending(TerminalInstance term)
     {
         string line = CurrentLine(term);
+        var styles = CurrentStyles(term, line);
         term.OutputLines[^1] = line + term.PendingPromptLine;
+        for (int i = 0; i < term.PendingPromptLine.Length; i++) styles.Add(term.CurrentStyle);
         term.PendingPromptLine = "";
         term.InitialCleanupDone = true;
     }
