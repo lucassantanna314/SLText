@@ -1,5 +1,7 @@
 using Silk.NET.Input;
 using Silk.NET.Windowing;
+using SLText.View.Hosting;
+using SLText.View.Layout;
 using SkiaSharp;
 using SLText.Core.Documents;
 using SLText.Core.Engine;
@@ -19,12 +21,8 @@ namespace SLText.View.UI;
 
 public class WindowManager : IDisposable
 {
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
-    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
-    private IWindow _window;
-    private GRContext _grContext = null!;
-    private SKSurface _surface = null!;
+    private readonly WindowHost _host;
+    private IWindow _window => _host.Window;
 
     private EditorComponent _editor;
     private StatusBarComponent _statusBar;
@@ -71,11 +69,8 @@ public class WindowManager : IDisposable
 
     public WindowManager(DocumentManager documents, DocumentFactory documentFactory, InputHandler input)
     {
-        var options = WindowOptions.Default;
-        options.Size = new Silk.NET.Maths.Vector2D<int>(800, 600);
-        options.Title = "SLText";
-        _window = Window.Create(options);
-        _window.Closing += OnWindowClosing;
+        _host = new WindowHost("SLText", 800, 600);
+        _host.Closing += OnWindowClosing;
 
 
         _documents = documents;
@@ -96,10 +91,9 @@ public class WindowManager : IDisposable
         _currentFilePath = initial.FilePath;
         _documents.DocumentDirtyChanged += _ => UpdateTitle();
 
-        _window.Load += OnLoad;
-        _window.Render += OnRender;
-        _window.Update += OnUpdate;
-        _window.FramebufferResize += OnResize;
+        _host.Loaded += OnLoad;
+        _host.FrameRendered += OnRender;
+        _host.Updated += OnUpdate;
 
         if (input.GetDialogService() is NativeDialogService nativeDialog)
         {
@@ -145,39 +139,8 @@ public class WindowManager : IDisposable
         _search.Clear();
     }
 
-    private void SetWindowIcon()
-    {
-        string path = Path.Combine(AppContext.BaseDirectory, "Assets", "icon.png");
-        if (!File.Exists(path)) return;
-
-        using var stream = File.OpenRead(path);
-        using var bitmap = SKBitmap.Decode(stream);
-
-        using var rgbaBitmap = new SKBitmap(bitmap.Width, bitmap.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
-
-        using (var canvas = new SKCanvas(rgbaBitmap))
-        {
-            canvas.DrawBitmap(bitmap, 0, 0);
-        }
-
-        var icon = new RawImage(rgbaBitmap.Width, rgbaBitmap.Height, rgbaBitmap.Bytes);
-        _window.SetWindowIcon(new[] { icon });
-    }
-
     private void OnLoad()
     {
-        // Inicializa Skia com o contexto da GPU da Silk.NET
-        // O resolver precisa vir do GLFW: GRGlInterface.Create() sem argumentos só reconhece GLX
-        // e retorna null em Wayland (contexto EGL).
-        var glContext = _window.GLContext
-            ?? throw new InvalidOperationException("A janela não expõe um contexto OpenGL.");
-        var interface_ = GRGlInterface.Create(proc => glContext.GetProcAddress(proc))
-            ?? throw new InvalidOperationException("GRGlInterface.Create retornou null (driver OpenGL?).");
-        _grContext = GRContext.CreateGl(interface_)
-            ?? throw new InvalidOperationException("GRContext.CreateGl retornou null.");
-        SetupSurface();
-        SetWindowIcon();
-
         // Configura Input da Silk.NET
         var input = _window.CreateInput();
         _primaryMouse = input.Mice[0];
@@ -477,17 +440,6 @@ public class WindowManager : IDisposable
             _editor.RequestScrollToCursor();
         };
 
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-        {
-            var win32 = _window.Native?.Win32;
-            if (win32.HasValue)
-            {
-                var handle = win32.Value.Hwnd;
-                int useDarkMode = 1;
-                DwmSetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDarkMode, sizeof(int));
-            }
-        }
-
         // O conteúdo inicial já foi carregado pelo DocumentFactory.
         _cursor.SetPosition(0, 0);
         _inputHandler.ResetTypingState();
@@ -619,7 +571,7 @@ public class WindowManager : IDisposable
 
         string dirtyFlag = active.IsDirty ? "*" : "";
 
-        _window.Title = $"SLText - {fileName}{dirtyFlag}";
+        _host.Title = $"SLText - {fileName}{dirtyFlag}";
     }
 
     private void OnKeyDown(IKeyboard k, Key key, int arg3)
@@ -799,22 +751,20 @@ public class WindowManager : IDisposable
     private bool IsNavigationOnly(Key key) =>
         key is Key.Up or Key.Down or Key.Left or Key.Right or Key.PageUp or Key.PageDown or Key.Home or Key.End;
 
-    private void OnRender(double dt)
+    private void OnRender(double dt, SKCanvas canvas)
     {
-        var canvas = _surface.Canvas;
         canvas.Clear(_currentTheme.Background);
 
-        float width = _window.Size.X;
-        float height = _window.Size.Y;
-        float footerHeight = 25;
-        float terminalHeight = _terminal.IsVisible ? _terminal.Height : 0;
-        float explorerWidth = _explorer.IsVisible ? _explorer.Width : 0;
-        float tabHeight = _tabComponent.GetRequiredHeight();
+        var layout = LayoutManager.Compute(new LayoutInput(
+            _host.Width, _host.Height,
+            _explorer.IsVisible, _explorer.Width,
+            _terminal.IsVisible, _terminal.Height,
+            _tabComponent.GetRequiredHeight()));
 
-        _explorer.Bounds = new SKRect(0, 0, explorerWidth, height - footerHeight);
+        _explorer.Bounds = layout.Explorer;
         _explorer.Render(canvas);
 
-        _tabComponent.Bounds = new SKRect(explorerWidth, 0, width, tabHeight);
+        _tabComponent.Bounds = layout.Tabs;
         _tabComponent.Render(canvas);
 
         if (_documents.ActiveOrNull != null)
@@ -830,38 +780,34 @@ public class WindowManager : IDisposable
 
             if (_terminal.IsVisible)
             {
-                _terminal.Bounds = new SKRect(explorerWidth, height - footerHeight - terminalHeight, width, height - footerHeight);
+                _terminal.Bounds = layout.Terminal;
                 _terminal.Render(canvas);
             }
 
-            float editorBottom = height - footerHeight - terminalHeight;
-
-            _editor.Bounds = new SKRect(explorerWidth, tabHeight, width, editorBottom);
+            _editor.Bounds = layout.Editor;
             _editor.SetCurrentData(active.Buffer, active.Cursor);
             _editor.Render(canvas);
         }
 
-        _statusBar.Bounds = new SKRect(0, height - footerHeight, width, height);
+        _statusBar.Bounds = layout.StatusBar;
         _statusBar.FileInfo = string.IsNullOrEmpty(_currentFilePath) ? "New File" : Path.GetFileName(_currentFilePath);
         _statusBar.Render(canvas);
 
         if (_modal.IsVisible)
         {
-            _modal.Render(canvas, new SKRect(0, 0, width, height), _currentTheme);
+            _modal.Render(canvas, layout.Overlay, _currentTheme);
         }
 
         if (_search.IsVisible)
         {
-            _search.Render(canvas, new SKRect(0, 0, _window.Size.X, _window.Size.Y), _currentTheme);
+            _search.Render(canvas, layout.Overlay, _currentTheme);
         }
 
         if (_commandPalette.IsVisible)
         {
-            _commandPalette.Bounds = new SKRect(0, 0, width, height);
+            _commandPalette.Bounds = layout.Overlay;
             _commandPalette.Render(canvas);
         }
-
-        _grContext.Flush();
     }
 
     public void OnSaveSuccess(string? path)
@@ -1000,20 +946,7 @@ public class WindowManager : IDisposable
             action();
         }
     }
-    private void OnResize(Silk.NET.Maths.Vector2D<int> size) => SetupSurface();
-
-    private void SetupSurface()
-    {
-        var target = new GRBackendRenderTarget(_window.Size.X, _window.Size.Y, 0, 8, new GRGlFramebufferInfo(0, 0x8058));
-        _surface = SKSurface.Create(_grContext, target, GRSurfaceOrigin.BottomLeft, SKColorType.Rgba8888);
-    }
-
-    public void Dispose()
-    {
-        _surface?.Dispose();
-        _grContext?.Dispose();
-        _window?.Dispose();
-    }
+    public void Dispose() => _host.Dispose();
 
     public void CloseActiveTab()
     {
@@ -1062,5 +995,5 @@ public class WindowManager : IDisposable
         }
     }
 
-    public void Run() => _window.Run();
+    public void Run() => _host.Run();
 }
