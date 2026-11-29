@@ -2,6 +2,7 @@ using Silk.NET.Input;
 using SLText.Core.Documents;
 using SLText.Core.Engine;
 using SLText.View.Components;
+using SLText.View.Controllers;
 using SLText.View.UI.Input;
 using TextCopy;
 
@@ -162,17 +163,15 @@ public sealed class TabsInputTarget : InputTargetBase
     private readonly TabComponent _tabs;
     private readonly DocumentManager _documents;
     private readonly EditorComponent _editor;
-    private readonly Action _closeActive;
-    private readonly Action _syncActive;
+    private readonly DocumentController _controller;
 
     public TabsInputTarget(TabComponent tabs, DocumentManager documents, EditorComponent editor,
-        Action closeActive, Action syncActive)
+        DocumentController controller)
     {
         _tabs = tabs;
         _documents = documents;
         _editor = editor;
-        _closeActive = closeActive;
-        _syncActive = syncActive;
+        _controller = controller;
     }
 
     public override bool HandleMouse(float x, float y, MouseButton button)
@@ -182,7 +181,7 @@ public sealed class TabsInputTarget : InputTargetBase
         if (hit.IsCloseButton)
         {
             _documents.Select(hit.Index);
-            _closeActive();
+            _controller.CloseActive();
             return true;
         }
 
@@ -192,8 +191,8 @@ public sealed class TabsInputTarget : InputTargetBase
             _documents.Active.SavedScrollY = _editor.ScrollY;
         }
 
-        _documents.Select(hit.Index);
-        _syncActive();
+        _controller.SelectTab(hit.Index);
+        _tabs.EnsureActiveTabVisible();
         return true;
     }
 }
@@ -204,17 +203,14 @@ public sealed class EditorInputTarget : InputTargetBase
     private readonly EditorComponent _editor;
     private readonly InputHandler _input;
     private readonly DocumentManager _documents;
-    private readonly Action _onDirty;
     private readonly MouseHandler _mouse;
 
-    public EditorInputTarget(EditorComponent editor, InputHandler input, DocumentManager documents,
-        MouseHandler mouse, Action onDirty)
+    public EditorInputTarget(EditorComponent editor, InputHandler input, DocumentManager documents, MouseHandler mouse)
     {
         _editor = editor;
         _input = input;
         _documents = documents;
         _mouse = mouse;
-        _onDirty = onDirty;
     }
 
     public override bool HandleKey(Key key, bool ctrl, bool shift, bool alt)
@@ -248,7 +244,7 @@ public sealed class EditorInputTarget : InputTargetBase
         if (activeTab == null) return true;
 
         _input.HandleTextInput(c);
-        if (!activeTab.IsDirty) { activeTab.IsDirty = true; _onDirty(); }
+        activeTab.IsDirty = true;  // o título é atualizado por DocumentDirtyChanged
         return true;
     }
 

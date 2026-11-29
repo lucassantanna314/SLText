@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using SkiaSharp;
+using SLText.Core.Documents;
 using SLText.Core.Engine;
 using SLText.Core.Engine.Model;
 using SLText.Core.Interfaces;
@@ -12,12 +13,12 @@ namespace SLText.View.Components;
 
 public class EditorComponent : IComponent, IThemeable, IZoomable
 {
-    private List<SearchResult> _searchResults = new();
-    private string _lastSearchTerm = "";
+    private IReadOnlyList<SearchResult> _searchResults = Array.Empty<SearchResult>();
 
     public SKRect Bounds { get; set; }
-    private TextBuffer _buffer;
-    private CursorManager _cursor;
+    private readonly IActiveDocumentProvider _documents;
+    private TextBuffer _buffer => _documents.Active.Buffer;
+    private CursorManager _cursor => _documents.Active.Cursor;
     private readonly SyntaxProvider _syntaxProvider = new();
     private readonly BlockAnalyzer _blockAnalyzer = new();
 
@@ -26,6 +27,7 @@ public class EditorComponent : IComponent, IThemeable, IZoomable
     private readonly ViewportManager _viewport;
     private readonly BracketRenderer _bracketRenderer;
     private readonly IndentGuideRenderer _indentGuideRenderer;
+    private readonly SelectionRenderer _selectionRenderer;
 
     private EditorTheme _theme = EditorTheme.Dark;
     private List<(string pattern, SKColor color)> _currentRules = new();
@@ -46,10 +48,9 @@ public class EditorComponent : IComponent, IThemeable, IZoomable
     public event Action<int>? OnRunTestRequested;
     private static readonly Regex TestAttributeRegex = new Regex(@"\[(Test|Fact|TestMethod|TestClass)\]", RegexOptions.Compiled);
 
-    public EditorComponent(TextBuffer buffer, CursorManager cursor)
+    public EditorComponent(IActiveDocumentProvider documents)
     {
-        _buffer = buffer;
-        _cursor = cursor;
+        _documents = documents;
 
         // Inicialização da Fonte (JetBrains Mono)
         // Fonte própria (o zoom altera o tamanho), mas o typeface é compartilhado.
@@ -65,6 +66,7 @@ public class EditorComponent : IComponent, IThemeable, IZoomable
         _viewport = new ViewportManager(_lineHeight);
         _bracketRenderer = new BracketRenderer(_font, _theme);
         _indentGuideRenderer = new IndentGuideRenderer(_theme);
+        _selectionRenderer = new SelectionRenderer(_font, _theme);
     }
 
     public void Render(SKCanvas canvas)
@@ -106,7 +108,7 @@ public class EditorComponent : IComponent, IThemeable, IZoomable
 
             if (i == _cursor.Line) RenderLineHighlight(canvas, yPos, gutterWidth, metrics);
 
-            RenderSelection(canvas, i, yPos, gutterWidth, metrics);
+            _selectionRenderer.Render(canvas, _cursor.GetSelectionRange(), lines, i, Bounds.Left + gutterWidth + 10, yPos, metrics);
 
             var lineResults = _searchResults.Where(r => r.Line == i);
             foreach (var res in lineResults)
@@ -170,33 +172,14 @@ public class EditorComponent : IComponent, IThemeable, IZoomable
         }
     }
 
-    public void SetCurrentData(TextBuffer buffer, CursorManager cursor)
-    {
-        _buffer = buffer;
-        _cursor = cursor;
-
-        _viewport.UpdateBounds(Bounds);
-
-    }
-
     public void SetScroll(float x, float y)
     {
         _viewport.ScrollX = x;
         _viewport.ScrollY = y;
     }
 
-    public void PerformSearch(string term)
-    {
-        _lastSearchTerm = term;
-        _searchResults = _buffer.SearchAll(term);
-
-        if (_searchResults.Any())
-        {
-            var first = _searchResults[0];
-            _cursor.SetPosition(first.Line, first.Column);
-            RequestScrollToCursor();
-        }
-    }
+    /// <summary>Ocorrências a destacar (vindas do SearchController); vazio limpa o destaque.</summary>
+    public void SetSearchResults(IReadOnlyList<SearchResult> results) => _searchResults = results;
 
     public void EnsureCursorVisible()
     {
@@ -211,13 +194,11 @@ public class EditorComponent : IComponent, IThemeable, IZoomable
 
     public float GetGutterWidth()
     {
-        var lines = _buffer.GetLines().ToList();
-        return _gutterRenderer.GetWidth(lines.Count);
+        return _gutterRenderer.GetWidth(_buffer.LineCount);
     }
 
     public void HandleGutterClick(float x, float y)
     {
-        float gutterWidth = _gutterRenderer.GetWidth(_buffer.LineCount);
         if (x < Bounds.Left + 30) 
         {
             var (line, _) = GetTextPositionFromMouse(x, y);
@@ -324,59 +305,10 @@ public class EditorComponent : IComponent, IThemeable, IZoomable
         _textRenderer.SetTheme(theme);
         _bracketRenderer.SetTheme(theme);
         _indentGuideRenderer.SetTheme(theme);
+        _selectionRenderer.SetTheme(theme);
     }
 
     public void RequestScrollToCursor() => _needScrollToCursor = true;
-
-    private void RenderSelection(SKCanvas canvas, int lineIndex, float yPos, float gutterWidth, SKFontMetrics metrics)
-    {
-        var range = _cursor.GetSelectionRange();
-        if (range == null) return;
-
-        var (sLine, sCol, eLine, eCol) = range.Value;
-
-        if (lineIndex >= sLine && lineIndex <= eLine)
-        {
-            var lines = _buffer.GetLines().ToList();
-            string text = lines[lineIndex];
-            float textX = Bounds.Left + gutterWidth + 10;
-
-            float startX = 0;
-            float endX = 0;
-
-            if (lineIndex == sLine && lineIndex == eLine)
-            {
-                startX = _font.MeasureText(text.Substring(0, Math.Min(sCol, text.Length)));
-                endX = _font.MeasureText(text.Substring(0, Math.Min(eCol, text.Length)));
-            }
-            else if (lineIndex == sLine)
-            {
-                startX = _font.MeasureText(text.Substring(0, Math.Min(sCol, text.Length)));
-                endX = _font.MeasureText(text) + 10;
-            }
-            else if (lineIndex == eLine)
-            {
-                startX = 0;
-                endX = _font.MeasureText(text.Substring(0, Math.Min(eCol, text.Length)));
-            }
-            else
-            {
-                startX = 0;
-                endX = _font.MeasureText(text) + 10;
-            }
-
-            var selectionPaint = PaintCache.Shared.Fill(_theme.SelectionBackground, antiAlias: false);
-
-            var selectionRect = new SKRect(
-                textX + startX,
-                yPos + metrics.Ascent,
-                textX + endX,
-                yPos + metrics.Descent
-            );
-
-            canvas.DrawRect(selectionRect, selectionPaint);
-        }
-    }
 
     public float FontSize
     {

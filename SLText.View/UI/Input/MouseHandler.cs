@@ -1,4 +1,5 @@
 using Silk.NET.Input;
+using SLText.Core.Documents;
 using SLText.Core.Engine;
 using SLText.View.Components;
 using SLText.View.Components.Canvas;
@@ -8,29 +9,25 @@ namespace SLText.View.UI.Input;
 public class MouseHandler
 {
     private readonly EditorComponent _editor;
-    private CursorManager _cursor;
+    private readonly IActiveDocumentProvider _documents;
+    private CursorManager _cursor => _documents.Active.Cursor;
     private readonly InputHandler _inputHandler;
-    private readonly IInputContext _inputContext;
+    private readonly IModifierKeys _modifiers;
     private readonly ModalComponent _modal;
     private bool _isMouseDown;
 
     public MouseHandler(
         EditorComponent editor, 
-        CursorManager cursor, 
+        IActiveDocumentProvider documents, 
         InputHandler inputHandler, 
-        IInputContext inputContext,
+        IModifierKeys modifiers,
         ModalComponent modal) 
     {
         _editor = editor;
-        _cursor = cursor;
+        _documents = documents;
         _inputHandler = inputHandler;
-        _inputContext = inputContext;
+        _modifiers = modifiers;
         _modal = modal;
-    }
-    
-    public void UpdateActiveCursor(CursorManager newCursor)
-    {
-        _cursor = newCursor;
     }
 
     public void OnMouseDown(float x, float y, MouseButton button)
@@ -101,11 +98,6 @@ public class MouseHandler
     {
         if (_modal.IsVisible) return;
         
-        var keyboard = _inputContext.Keyboards[0];
-    
-        bool ctrl = keyboard.IsKeyPressed(Key.ControlLeft) || keyboard.IsKeyPressed(Key.ControlRight);
-        bool shift = keyboard.IsKeyPressed(Key.ShiftLeft) || keyboard.IsKeyPressed(Key.ShiftRight);
-
-        _inputHandler.HandleMouseScroll(scroll.Y, ctrl, shift);
+        _inputHandler.HandleMouseScroll(scroll.Y, _modifiers.Ctrl, _modifiers.Shift);
     }
 }

@@ -73,3 +73,16 @@ Input, atalhos e paleta (`KeyChord`, `CommandRegistry`, `ShortcutMap`, `TypingSe
 5. `EditorCommand` continua no namespace `SLText.Core.Engine` (`Core/Engine/EditorCommand.cs`) para nao tocar `CommandPaletteComponent` (V1); pode ser movido para `Core/Input` depois.
 6. Os `*_Bug` de MoveWordLeft/DeleteWordLeft foram preservados (a unificacao em `MoveWordCommand`/`DeleteRangeCommand` nao exigiu corrigi-los).
 7. Pendente para a View: `WindowManager.RegisterViewCommands` e provisorio (V4 deve mover para um controller); zoom/scroll agora via `_inputHandler.Zoom.{ZoomRequested,ScrollRequested}`.
+
+## V4
+
+Controllers e composicao (`DocumentController`, `DocumentViewSync`, `SearchController`, `WorkspaceController`, `RunController`, `CompositionRoot`; `WindowManager` virou casca de ~35 linhas; `RunService` removido, substituido por `Core/Workspace/RunConfigurationScanner`).
+
+1. Mudanca de comportamento (aceita): ao trocar de aba os destaques de busca do editor sao limpos. Antes `_searchResults` ficava com as posicoes do buffer anterior e, com a busca aberta, podia estourar `Substring` no render.
+2. Mudanca de comportamento: clicar na aba que ja esta ativa deixou de chamar o `SyncActiveTab` completo (so finaliza a digitacao e garante a aba visivel). Selecionar a aba inicial no explorer so ocorre quando o documento ativo muda.
+3. Ordem da paleta mudou de novo (cada controller registra seus comandos): Open Folder, Toggle Explorer, Toggle Terminal, Focus Explorer Search, (Interrupt, fora da paleta), Toggle Theme, Close/Next/Previous Tab, Run x3. Mesmos itens e atalhos.
+4. Preservado: itens do seletor de Run usam `new EditorCommand(config.Name, "Run Configuration", ...)`, ou seja `Category = nome da configuracao` e `Name = "Run Configuration"` (argumentos trocados; a paleta exibe "Dev: Run Configuration"). Sugestao: inverter.
+5. Preservado: `EditorInputTarget` cola com `TextCopy.ClipboardService` estatico (nao usa `IClipboard`), o "run test" le `GetLine(lineNumber + 1)` (linha seguinte ao atributo `[Fact]`), `RunSingle` continua `async void` com `Task.Delay(600)`.
+6. Preservado: troca de tema nao recalcula as regras de sintaxe do editor (cores de sintaxe so mudam ao trocar de aba/arquivo).
+7. `PaintCache.Shared` continua estatico e NAO e thread-safe: testes que montam componentes em paralelo falham com `Dictionary` corrompido; `SLText.View.Tests/Composition/AssemblyParallelism.cs` desliga a paralelizacao do assembly. Injetar `PaintCache` (ou torna-lo thread-safe) fica para depois (~30 pontos de uso).
+8. `FileExplorerComponent`/`TerminalComponent`/`EditorComponent` estavam acima de 400 linhas; foram extraidos `FileTreeFilter`, `TerminalInstance`, `TerminalOutputParser`, `TerminalTabBar` e `Canvas/SelectionRenderer` (sem mudanca de logica). `EditorComponent` fica em 399 linhas: proxima extracao natural e a logica de scrollbars.

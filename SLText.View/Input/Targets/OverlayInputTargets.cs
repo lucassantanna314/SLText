@@ -1,6 +1,6 @@
 using Silk.NET.Input;
-using SLText.Core.Documents;
 using SLText.View.Components;
+using SLText.View.Controllers;
 using SLText.View.UI.Input;
 
 namespace SLText.View.Input.Targets;
@@ -71,79 +71,27 @@ public sealed class PaletteInputTarget : InputTargetBase
     }
 }
 
-/// <summary>Busca no arquivo (overlay): consome tudo enquanto visível.</summary>
+/// <summary>Busca no arquivo (overlay): consome tudo enquanto visível; a lógica é do <see cref="SearchController"/>.</summary>
 public sealed class SearchInputTarget : InputTargetBase
 {
-    private readonly SearchComponent _search;
-    private readonly EditorComponent _editor;
-    private readonly DocumentManager _documents;
+    private readonly SearchController _search;
 
-    public SearchInputTarget(SearchComponent search, EditorComponent editor, DocumentManager documents)
-    {
-        _search = search;
-        _editor = editor;
-        _documents = documents;
-    }
+    public SearchInputTarget(SearchController search) => _search = search;
 
     public override bool HandleKey(Key key, bool ctrl, bool shift, bool alt)
     {
-        if (!_search.IsVisible) return false;
+        if (!_search.IsOpen) return false;
 
-        var buffer = _documents.Active.Buffer;
-        var cursor = _documents.Active.Cursor;
-
-        if (key == Key.Escape)
-        {
-            _search.IsVisible = false;
-            _editor.PerformSearch("");
-            cursor.ClearSelection();
-            return true;
-        }
-
-        if (key == Key.Backspace)
-        {
-            _search.HandleInput("", true);
-            _editor.PerformSearch(_search.SearchText);
-
-            var searchResult = buffer.FindNext(_search.SearchText, cursor.Line, 0);
-            if (searchResult.HasValue)
-            {
-                cursor.SetSelection(searchResult.Value.line, searchResult.Value.col,
-                    searchResult.Value.line, searchResult.Value.col + _search.SearchText.Length);
-            }
-            return true;
-        }
-
-        if (key == Key.Enter)
-        {
-            // Procura a partir da posição atual do cursor + 1; senão, volta ao início.
-            var next = buffer.FindNext(_search.SearchText, cursor.Line, cursor.Column + 1)
-                       ?? buffer.FindNext(_search.SearchText, 0, 0);
-            if (next.HasValue)
-            {
-                cursor.SetSelection(next.Value.line, next.Value.col,
-                    next.Value.line, next.Value.col + _search.SearchText.Length);
-                _editor.RequestScrollToCursor();
-            }
-        }
-
+        if (key == Key.Escape) _search.Close();
+        else if (key == Key.Backspace) _search.Backspace();
+        else if (key == Key.Enter) _search.Next();
         return true;
     }
 
     public override bool HandleChar(char c, bool ctrl)
     {
-        if (!_search.IsVisible) return false;
-
-        var active = _documents.Active;
-        _search.HandleInput(c.ToString(), false);
-        _editor.PerformSearch(_search.SearchText);
-
-        var firstMatch = active.Buffer.FindNext(_search.SearchText, active.Cursor.Line, active.Cursor.Column);
-        if (firstMatch.HasValue)
-        {
-            active.Cursor.SetSelection(firstMatch.Value.line, firstMatch.Value.col,
-                firstMatch.Value.line, firstMatch.Value.col + _search.SearchText.Length);
-        }
+        if (!_search.IsOpen) return false;
+        _search.TypeChar(c);
         return true;
     }
 }

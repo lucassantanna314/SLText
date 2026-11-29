@@ -39,4 +39,21 @@ public class FakeFileSystem : IFileSystem
 
     public bool FileExists(string path) => _files.ContainsKey(path);
     public bool DirectoryExists(string path) => _dirs.Contains(path);
+
+    public string[] GetFileSystemEntries(string directory)
+    {
+        if (!_dirs.Contains(directory)) throw new DirectoryNotFoundException(directory);
+        var prefix = directory.TrimEnd('/', '\\') + Path.DirectorySeparatorChar;
+        return _files.Keys.Concat(_dirs)
+            .Where(p => p.StartsWith(prefix, StringComparison.Ordinal) && p.IndexOfAny(new[] { '/', '\\' }, prefix.Length) < 0)
+            .Distinct().ToArray();
+    }
+
+    public string[] FindFiles(string root, string fileName)
+    {
+        var prefix = root.TrimEnd('/', '\\') + Path.DirectorySeparatorChar;
+        return _files.Keys
+            .Where(p => p.StartsWith(prefix, StringComparison.Ordinal) && Path.GetFileName(p) == fileName)
+            .ToArray();
+    }
 }

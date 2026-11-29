@@ -1,10 +1,12 @@
+using SLText.Core.Engine;
+using SLText.Core.Input;
 using SLText.View.Abstractions;
 using SLText.View.Styles;
 
 namespace SLText.View.Controllers;
 
 /// <summary>Mantém os componentes temáveis registrados e aplica o tema a todos.</summary>
-public class ThemeController
+public class ThemeController : ICommandProvider
 {
     private readonly List<IThemeable> _themeables = new();
 
@@ -32,6 +34,9 @@ public class ThemeController
         foreach (var t in _themeables) t.ApplyTheme(theme);
         ThemeChanged?.Invoke(theme);
     }
+
+    public void RegisterCommands(CommandRegistry registry) =>
+        registry.Register(new EditorCommand("View", "Toggle Light/Dark Theme", Toggle, KeyChord.Parse("Ctrl+T")));
 
     public void Toggle() => Apply(IsDark ? EditorTheme.Light : EditorTheme.Dark);
 }

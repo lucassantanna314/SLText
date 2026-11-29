@@ -1,4 +1,5 @@
 using SkiaSharp;
+using SLText.Core.Abstractions;
 using SLText.Core.Engine.Model;
 using SLText.View.Abstractions;
 using SLText.View.Rendering;
@@ -14,7 +15,7 @@ public class FileExplorerComponent : IComponent, IThemeable
     private EditorTheme _theme = EditorTheme.Dark;
     private readonly SKFont _font = PaintCache.Shared.Font(14);
     
-    private static readonly SLText.Core.Abstractions.IFileSystem _fileSystem = new SLText.View.Services.SystemFileSystem();
+    private readonly IFileSystem _fileSystem;
     private List<FileNode> _rootNodes = new();
     private string? _currentRootPath;
     private const float ItemHeight = 25;
@@ -28,11 +29,8 @@ public class FileExplorerComponent : IComponent, IThemeable
     private float _scrollX = 0;
     public float ScrollX { get => _scrollX; set => _scrollX = value; }
     
-    private bool _isDragging;
     private float _lastMouseY;
     private float _lastMouseX;
-    private bool _hasMovedEnough;
-    private const float DragThreshold = 5f;
     
     private bool _isDraggingVertical;
     private bool _isDraggingHorizontal;
@@ -41,9 +39,10 @@ public class FileExplorerComponent : IComponent, IThemeable
     private string _searchText => _search.Text;
     public string SearchText => _searchText;
     public bool IsFocused { get; set; }
-    private readonly SKRect _searchBoxHeight = new(0, 0, 0, 40);
     private List<FileNode> _filteredNodes = new();
     
+    public FileExplorerComponent(IFileSystem fileSystem) => _fileSystem = fileSystem;
+
     public void SetSelectedFile(string? path) => _selectedFilePath = path;
     
     public void HandleSearchInput(string text, bool backspace)
@@ -60,35 +59,12 @@ public class FileExplorerComponent : IComponent, IThemeable
             return;
         }
 
-        _filteredNodes = FilterRecursive(_rootNodes, _searchText.ToLower());
-    }
-    
-    private List<FileNode> FilterRecursive(List<FileNode> nodes, string query)
-    {
-        var result = new List<FileNode>();
-        foreach (var node in nodes)
-        {
-            bool matches = node.Name.ToLower().Contains(query);
-            List<FileNode> matchedChildren = new();
-
-            if (node.IsDirectory)
-            {
-                matchedChildren = FilterRecursive(node.Children, query);
-            }
-
-            if (matches || matchedChildren.Count > 0)
-            {
-                if (matchedChildren.Count > 0) node.IsExpanded = true;
-                result.Add(node);
-            }
-            
-        }
-        return result;
+        _filteredNodes = FileTreeFilter.Filter(_rootNodes, _searchText.ToLower());
     }
     
     public void SetRootDirectory(string path)
     {
-        if (!Directory.Exists(path)) return;
+        if (!_fileSystem.DirectoryExists(path)) return;
         
         if (_currentRootPath == path) return;
 
@@ -127,15 +103,15 @@ public class FileExplorerComponent : IComponent, IThemeable
         if (string.IsNullOrEmpty(_currentRootPath)) return;
         
         _rootNodes.Clear();
-        var entries = Directory.GetFileSystemEntries(_currentRootPath)
-            .OrderByDescending(e => Directory.Exists(e))
-            .ThenBy(e => e);
-
-        foreach (var entry in entries)
-        {
-            _rootNodes.Add(new FileNode(entry, _fileSystem, 0));
-        }
+        _rootNodes.AddRange(ListNodes(_currentRootPath, 0));
     }
+
+    /// <summary>Pastas primeiro, depois por nome.</summary>
+    private IEnumerable<FileNode> ListNodes(string directory, int level) =>
+        _fileSystem.GetFileSystemEntries(directory)
+            .OrderByDescending(e => _fileSystem.DirectoryExists(e))
+            .ThenBy(e => e)
+            .Select(e => new FileNode(e, _fileSystem, level));
 
     public void ApplyTheme(EditorTheme theme) => _theme = theme;
     
@@ -331,14 +307,7 @@ public class FileExplorerComponent : IComponent, IThemeable
         try
         {
             node.Children.Clear();
-            var entries = Directory.GetFileSystemEntries(node.FullPath)
-                .OrderByDescending(e => Directory.Exists(e))
-                .ThenBy(e => e);
-
-            foreach (var entry in entries)
-            {
-                node.Children.Add(new FileNode(entry, _fileSystem, node.Level + 1));
-            }
+            node.Children.AddRange(ListNodes(node.FullPath, node.Level + 1));
         }
         catch (Exception ex)
         {

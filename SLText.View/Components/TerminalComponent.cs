@@ -1,33 +1,12 @@
-using System.Text.RegularExpressions;
 using Silk.NET.Input;
 using SLText.View.Rendering;
 using SkiaSharp;
+using SLText.Core.Abstractions;
 using SLText.Core.Engine;
 using SLText.View.Abstractions;
 using SLText.View.Styles;
 
 namespace SLText.View.Components;
-
-public class TerminalInstance
-{
-    public string Title { get; set; }
-    public TerminalService Service { get; } = new(new SLText.View.Services.SystemProcessRunner());
-    public List<string> OutputLines { get; } = new();
-    public List<string> CommandHistory { get; } = new();
-    public TextInputField Input { get; } = new();
-    public string CurrentInput { get => Input.Text; set => Input.SetText(value); }
-    public int HistoryIndex { get; set; } = -1;
-    public float ScrollY { get; set; } = 0;
-    public DateTime LastDataReceived { get; set; } = DateTime.MinValue;
-    public bool InitialCleanupDone { get; set; } = false;
-    public bool IsInEscape { get; set; } = false;
-    public bool IsInOsc { get; set; } = false;
-
-    public TerminalInstance(string title)
-    {
-        Title = title;
-    }
-}
 
 public class TerminalComponent : IComponent, IThemeable
 {
@@ -55,12 +34,11 @@ public class TerminalComponent : IComponent, IThemeable
     private string? _currentWorkingDirectory;
     public void SetWorkingDirectory(string? path) => _currentWorkingDirectory = path;
     
-    private static readonly Regex AnsiRegex = new Regex(
-        @"\x1B\[[0-9;]*[a-zA-Z]|\x1B\]0;.*?\x07|\x1B\]0;.*?\x1B\\|\x0F", 
-        RegexOptions.Compiled);
-    
-    public TerminalComponent()
+    private readonly IProcessRunner _runner;
+
+    public TerminalComponent(IProcessRunner runner)
     {
+        _runner = runner;
         CreateNewTab("bash", forceNew: true);
     }
     
@@ -100,7 +78,7 @@ public class TerminalComponent : IComponent, IThemeable
             finalTitle = $"{folderName} ({count})";
         }
     
-        var terminal = new TerminalInstance(finalTitle);
+        var terminal = new TerminalInstance(finalTitle, _runner);
         terminal.Service.OnDataReceived += (data) => ProcessTerminalData(terminal, data);
         terminal.Service.Start(workingDirectory ?? _currentWorkingDirectory);
     
@@ -114,80 +92,10 @@ public class TerminalComponent : IComponent, IThemeable
 
     private void ProcessTerminalData(TerminalInstance term, string data)
     {
-        term.LastDataReceived = DateTime.Now;
-        
-        lock (term.OutputLines)
+        TerminalOutputParser.Append(term, data, () =>
         {
-            if (OperatingSystem.IsWindows()) term.InitialCleanupDone = true;
-            
-            for (int i = 0; i < data.Length; i++)
-            {
-                char c = data[i];
-
-                if (c == '\x1B')
-                {
-                    term.IsInEscape = true;
-                    if (i + 1 < data.Length && data[i + 1] == ']') term.IsInOsc = true;
-                    continue;
-                }
-
-                if (term.IsInOsc)
-                {
-                    if (c == '\x07')
-                    {
-                        term.IsInOsc = false;
-                        term.IsInEscape = false;
-                    }
-
-                    continue;
-                }
-
-                if (term.IsInEscape)
-                {
-                    if (char.IsLetter(c)) term.IsInEscape = false;
-                    continue;
-                }
-
-                if (!term.InitialCleanupDone)
-                {
-                    if (c == '$' || c == '#')
-                    {
-                        term.OutputLines.Clear();
-                        term.OutputLines.Add("");
-                        term.InitialCleanupDone = true;
-                    }
-                    else continue;
-                }
-
-                if (c == '\b' || c == '\x7f' || c == '\x08')
-                {
-                    if (term.OutputLines.Count > 0 && term.OutputLines[^1].Length > 0)
-                    {
-                        term.OutputLines[^1] = term.OutputLines[^1][..^1];
-                    }
-
-                    continue;
-                }
-
-                if (c == '\r') continue;
-
-                if (c == '\n')
-                {
-                    term.OutputLines.Add("");
-                    continue;
-                }
-
-                if (c < 32 && c != '\t') continue;
-
-                if (term.OutputLines.Count == 0) term.OutputLines.Add("");
-                term.OutputLines[^1] += c;
-            }
-
-            if (term == ActiveTerminal)
-            {
-                AutoScrollToBottom();
-            }
-        }
+            if (term == ActiveTerminal) AutoScrollToBottom();
+        });
     }
 
     public void HandleKeyDown(string text)
@@ -230,7 +138,7 @@ public class TerminalComponent : IComponent, IThemeable
         // Borda superior (Splitter)
         canvas.DrawLine(Bounds.Left, Bounds.Top, Bounds.Right, Bounds.Top, cache.Fill(_theme.LineHighlight, antiAlias: false));
         
-        RenderTabs(canvas);
+        TerminalTabBar.Render(canvas, Bounds, _terminals, _activeTabIndex, _cursorVisible, _font, _theme, TabHeight, TabWidth);
         
         var contentBounds = new SKRect(Bounds.Left, Bounds.Top + TabHeight, Bounds.Right, Bounds.Bottom);
         canvas.Save();
@@ -312,47 +220,6 @@ public class TerminalComponent : IComponent, IThemeable
 
         var vBar = new SKRect(Bounds.Right - 7, barY, Bounds.Right - 1, barY + barHeight);
         canvas.DrawRoundRect(vBar, 3, 3, scrollPaint);
-    }
-    
-    private void RenderTabs(SKCanvas canvas)
-    {
-        float currentX = Bounds.Left;
-        var cache = PaintCache.Shared;
-        canvas.DrawRect(Bounds.Left, Bounds.Top, Bounds.Width, TabHeight, cache.Fill(_theme.StatusBarBackground, antiAlias: false));
-
-        for (int i = 0; i < _terminals.Count; i++)
-        {
-            var term = _terminals[i];
-            bool isActive = i == _activeTabIndex;
-            var tabRect = new SKRect(currentX, Bounds.Top, currentX + TabWidth, Bounds.Top + TabHeight);
-
-            canvas.DrawRect(tabRect, cache.Fill(isActive ? _theme.Background : SKColors.Transparent, antiAlias: false));
-
-            bool isBusy = (DateTime.Now - term.LastDataReceived).TotalSeconds < 2;
-
-            if (isBusy)
-            {
-                canvas.DrawCircle(tabRect.Left + 10, tabRect.MidY, 3.5f,
-                    cache.Fill(SKColors.LightGreen.WithAlpha((byte)(_cursorVisible ? 255 : 150))));
-            }
-
-            var textP = cache.Fill(isActive ? _theme.Foreground : _theme.Foreground.WithAlpha(150));
-    
-            string title = term.Title;
-            if (title.Length > 10) title = title.Substring(0, 8) + "..";
-        
-            float textOffsetX = isBusy ? 22 : 12;
-            canvas.DrawText(title, tabRect.Left + textOffsetX, tabRect.MidY + 5, _font, textP);
-
-            canvas.DrawText("×", tabRect.Right - 20, tabRect.MidY + 5, _font, textP);
-
-            if (isActive) {
-                canvas.DrawRect(tabRect.Left, tabRect.Bottom - 2, TabWidth, 2, cache.Fill(_theme.TabActiveAccent, antiAlias: false));
-            }
-            currentX += TabWidth + 1;
-        }
-
-        canvas.DrawText("+", currentX + 10, Bounds.Top + TabHeight/2 + 6, _font, cache.Fill(_theme.Foreground.WithAlpha(180)));
     }
     
     private void AutoScrollToBottom() {
