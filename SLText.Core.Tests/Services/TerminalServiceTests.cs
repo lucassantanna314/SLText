@@ -114,14 +114,12 @@ public class TerminalServiceTests
     }
 
     [Fact]
-    public void Stop_KillsProcess_AndIsProcessRunningThenThrows()
+    public void Stop_KillsProcess_AndIsProcessRunningReturnsFalse()
     {
         var (t, r, _) = Create();
         t.Start("/work");
         t.Stop();
         Assert.True(r.Last!.Killed);
-        // Achado: apos Stop() o processo e descartado e IsProcessRunning() lanca InvalidOperationException
-        // (o try/catch cobre so o 2o HasExited, nao o do guard inicial).
-        Assert.Throws<InvalidOperationException>(() => t.IsProcessRunning());
+        Assert.False(t.IsProcessRunning());
     }
 }

@@ -227,14 +227,13 @@ public class EditorFlowsTests
     }
 
     [Fact]
-    public void Palette_Undo_AfterTyping_DoesNothing_Bug()
+    public void Palette_Undo_AfterTyping_UndoesPendingGroup()
     {
-        // BUG preservado (T3 #3): "Undo" da paleta não finaliza o grupo de digitação pendente (como o
-        // Ctrl+Z faz em HandleShortcut), então não há nada no histórico para desfazer.
+        // "Undo" da paleta finaliza o grupo de digitação pendente, como o Ctrl+Z.
         var app = Make().App;
         app.Type("ab");
         RunPalette(app, "edit: undo");
-        Assert.Equal("ab", app.Text());
+        Assert.Equal("", app.Text());
     }
 
     [Fact]
