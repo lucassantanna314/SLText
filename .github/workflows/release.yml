@@ -19,7 +19,14 @@ jobs:
         run: dotnet restore
 
       - name: Test
-        run: dotnet test SLText.slnx
+        run: dotnet test SLText.slnx --collect:"XPlat Code Coverage" --results-directory ./coverage
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: ./coverage
 
   build-linux:
     needs: test

@@ -1,5 +1,64 @@
 # Achados da refatoração
 
+## Triagem (F5)
+
+### Resolvidos nesta refatoração
+
+| Item | Origem | Como |
+|------|--------|------|
+| P6: undo compartilhado entre abas | F1c #3 / R2 #1 | `UndoManager` por `EditorDocument` |
+| `TextBuffer.FindNext`: `limit` morta e wrap confuso; `startLine` fora do buffer lançava | F1a #1, #2 / R4 | Reescrito em `SearchSession` |
+| Fechar aba antes da ativa mudava a aba ativa | F1a #9 / R2 #2 | `DocumentManager.Close` decrementa o índice |
+| `SelectTab` com 0 abas lançava | F1a #10 / R2 #3 | `Select` é no-op; `ActiveOrNull` |
+| Palette "Duplicate Line"/"Delete Line" não passavam pelo undo | F1c #2 / R3 #1 | Executor único no `CommandRegistry` |
+| Palette "Reset Zoom" era no-op | R3 #2 | Chama `ZoomController.Reset()` |
+| `SyncActiveTab` re-ligando 6 objetos; `_buffer/_cursor` presos à 1a aba; `_isDirty` global | P5, P7 / R2 #5, V4 | `DocumentViewSync`, `IsDirty` por documento |
+| Params mortos em `OpenFileCommand`/`NewFileCommand` | F1c #1 (parcial) / R2 #6 | Removidos |
+| Destaques de busca de outra aba estourando `Substring` | V4 #1 | Limpos ao trocar de aba |
+| Arquivos da View > 400 linhas, `WindowManager` god class, `Program.cs` com `null!` | P1, P19 / V4 | `CompositionRoot`, controllers, extrações |
+| Código morto: `GetDialogService`, `EditorComponent._blockAnalyzer`, `GutterRenderer.TestAttributeRegex` | F5 | Removidos |
+
+### Pendentes (bugs preservados, não corrigidos)
+
+Severidade sugerida pelo impacto ao usuário. Os detalhes de cada item estão nas seções originais abaixo (referência entre parênteses).
+
+**Alta (perda de dados, travamento ou exceção)**
+- `TerminalComponent` lança `ArgumentOutOfRangeException` em teclas/rolagem após fechar a última aba de terminal (T1 #2); `TerminalService.IsProcessRunning()` lança após `Stop()` (F1c #5).
+- `DocumentController.Open` descarta rascunho digitado em aba sem caminho (T3 #2).
+- Falha de escrita ao salvar é engolida com `Console.WriteLine` e o documento fica sujo sem aviso (T3 #7).
+- `DeleteLineCommand.Undo` com buffer de 1 linha deixa 2 linhas (F1b #3).
+- `TextBuffer.Delete`/`RemoveRange` sem guardas de limite (F1a #3, #4).
+
+**Média (comportamento errado visível)**
+- HTML/XML sem destaque de comentário: regra com padrão vazio (T2 #1).
+- `MoveWordLeft` ignora o caractere à esquerda (F1b #1); `DeleteWordLeft` no início da linha põe o cursor no lugar errado (F1b #2).
+- Auto-pairing sem pular o fechamento (`(` + `)` gera `())`) e sem pareamento condicional (F1c #4).
+- Qualquer tecla sem Ctrl (Shift, Alt, Esc, F5...) marca o documento como sujo (T3 #1).
+- "Undo"/"Redo" pela paleta não finalizam a digitação pendente (T3 #3).
+- Clique no "x" da aba / zona de resize do terminal come os 15 px superiores das abas (T1 #3); divisor do terminal come cliques do editor (T3 #5).
+- Modal não recebe teclado com a Busca aberta ou o Explorer focado (T3 #4).
+- Filtro do Explorer só vê pastas já carregadas, mostra todos os filhos de pasta que casa e deixa `IsExpanded` alterado (T1 #1, #4).
+- Troca de tema não recalcula as cores de sintaxe do editor (V4 #6).
+- Não existe "Salvar como" (T3 #7).
+- `PasteCommand` ignora seleção; `EditorInputTarget` cola via `TextCopy` estático (F1b #5, V4 #5).
+- `BlockAnalyzer`: tag self-closing e chaves em strings/comentários (F1c #6).
+- Saída do terminal antes do primeiro `$`/`#` é descartada no Linux (T1 #5).
+
+**Baixa (cosmético, inconsistência ou robustez)**
+- Colunas UTF-16 (emoji/surrogates) em buffer/cursor (F1a #6); `SetSelection` não clampa a âncora (F1a #7); cursor não re-clampa (F1a #8); `Insert` com `\n` (F1a #5).
+- `SelectLineCommand.Undo` perde a coluna do anchor (F1b #4); `Undo` vazio/parcial em vários comandos de movimento (F1b #5).
+- Tab após `a` expande snippet HTML em qualquer extensão (F1b #5).
+- Extensão case-sensitive em `IndentationProvider` (F1c #7).
+- CSS valor colore o espaço inicial (T2 #2); regex de teste duplicada e `[TestClass]` sem ícone (T2 #3); largura de scroll horizontal com 10 px fixos (T2 #6); `GetLines().Max` frágil (T2 #7).
+- `KeyboardMapper.Normalize` só normaliza 0/1 (T3 #6).
+- Itens do seletor de Run com `Category`/`Name` trocados (V4 #4); "run test" lê a linha seguinte (V4 #5); `RunSingle` `async void` (V4 #5).
+- `TerminalService.ReadStream` bloqueante sem cancelamento (T1 #6, T3 #8); shell fixo `/bin/bash`/`powershell.exe` (F1c #5).
+- `PaintCache.Shared` estático e não thread-safe (V4 #7); `EditorComponent` instancia `SyntaxProvider` direto (T2 #8).
+- Seams ausentes nos testes da View (T3 #9); clipboard real sem round-trip testado (F1c #8).
+- `EditorCommand` ainda em `SLText.Core.Engine` (R3 #5); `TextBuffer.GetLines()` ainda aloca strings (R4 #3).
+
+---
+
 ## F1a
 
 Achados dos testes de caracterização de Buffer/Cursor/Undo/Tabs (comportamento atual fixado em testes; nada corrigido).

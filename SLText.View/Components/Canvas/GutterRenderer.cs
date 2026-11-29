@@ -11,7 +11,6 @@ public class GutterRenderer
     private EditorTheme _theme;
     private readonly SKPaint _backgroundPaint = new() { IsAntialias = true };
     private readonly SKPaint _textPaint = new() { IsAntialias = true };
-    private static readonly Regex TestAttributeRegex = new Regex(@"\[(Test|Fact|TestMethod|TestClass)\]", RegexOptions.Compiled);
     public GutterRenderer(SKFont font, EditorTheme theme)
     {
         _font = font;

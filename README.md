@@ -163,6 +163,49 @@ Ctrl + 0 (Zero)	Resetar Zoom para o padrão (16pt).
 
 
 
+🏗️ Arquitetura
+
+A solução (`SLText.slnx`) tem quatro projetos de código e dois de teste:
+
+    SLText.Core   (domínio puro; sem Skia/Silk/TextCopy, sem File/Directory/Process diretos)
+    ├─ Abstractions/  IFileSystem, IClipboard, IDialogService, IProcessRunner, IIndentationStrategy…
+    ├─ Documents/     EditorDocument (buffer + cursor + undo por aba), DocumentManager, DocumentFactory
+    ├─ Editing/       TextBuffer, CursorManager, UndoManager, TypingSession, SearchSession
+    ├─ Commands/      ICommand e os comandos de edição/arquivo
+    ├─ Input/         KeyChord, ShortcutMap, CommandRegistry (fonte única de atalhos e paleta)
+    ├─ Workspace/     FileNode, RunConfiguration, RunConfigurationScanner
+    └─ Engine/        InputHandler (fachada fina), TerminalService, BlockAnalyzer, estratégias de indentação
+
+    SLText.View   (Skia + Silk.NET; objetos "humildes" na borda)
+    ├─ Hosting/       WindowHost (janela, GL, loop), PlatformWindowService
+    ├─ Composition/   CompositionRoot (monta o grafo; Program.cs tem 3 linhas)
+    ├─ Layout/        LayoutManager (calcula os limites de cada componente)
+    ├─ Input/         InputRouter (cadeia de alvos por prioridade: modal > paleta > terminal > explorer > busca > editor)
+    ├─ Controllers/   Document, Workspace, Run, Search…
+    ├─ Components/    Editor (Canvas/*), abas, explorer, terminal, barra de status, paleta, busca, modal
+    ├─ Rendering/     PaintCache (SKPaint/SKFont centralizados)
+    └─ Services/      Implementações reais: arquivos, clipboard, processos, diálogos nativos
+
+    SLText.Testing       fakes compartilhados (FakeFileSystem, FakeClipboard, FakeDialogService, FakeProcessRunner…)
+    SLText.Core.Tests    xUnit, sem I/O real
+    SLText.View.Tests    xUnit, sem janela/GL (render em SKBitmap raster)
+
+O Core só enxerga interfaces; a View injeta as implementações reais em `CompositionRoot`
+e os testes injetam os fakes de `SLText.Testing`. O histórico de desfazer é por aba.
+Achados e bugs conhecidos estão em `docs/ACHADOS.md`.
+
+🧪 Como rodar testes
+
+Bash
+
+dotnet build SLText.slnx
+dotnet test SLText.slnx
+dotnet test SLText.slnx --collect:"XPlat Code Coverage" --results-directory ./coverage
+
+Os relatórios de cobertura (`coverage.cobertura.xml`) ficam em `./coverage`; o CI também os publica
+como artefato. Os testes da View não abrem janela. A paralelização do assembly de testes da View
+está desligada (o `PaintCache.Shared` é estático e não é thread-safe).
+
 🤝 Como Contribuir
 
 Contribuições são muito bem-vindas! Se queres ajudar a melhorar o SLText:

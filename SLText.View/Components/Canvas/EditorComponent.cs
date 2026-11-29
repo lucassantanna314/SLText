@@ -20,7 +20,6 @@ public class EditorComponent : IComponent, IThemeable, IZoomable
     private TextBuffer _buffer => _documents.Active.Buffer;
     private CursorManager _cursor => _documents.Active.Cursor;
     private readonly SyntaxProvider _syntaxProvider = new();
-    private readonly BlockAnalyzer _blockAnalyzer = new();
 
     private readonly GutterRenderer _gutterRenderer;
     private readonly TextRenderer _textRenderer;

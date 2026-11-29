@@ -75,5 +75,4 @@ public class InputHandler
     public void FinalizeTypingState() => _typing.Finish();
     public string GetLastDirectory() => LastDirectory.Path;
     public void UpdateLastDirectory(string path) => LastDirectory.Update(path);
-    public IDialogService GetDialogService() => _dialogs;
 }
