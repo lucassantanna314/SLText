@@ -53,3 +53,15 @@ Documentos e Undo por aba (`EditorDocument`, `DocumentManager`, `DocumentFactory
 6. `OpenFileCommand`/`NewFileCommand` perderam os parametros mortos (buffer, cursor, dialogs, saveCommand, isDirtyCheck, undoManager) - F1c #1 parcialmente tratado; o fluxo "sujo -> perguntar" continua so em `WindowManager.CloseActiveTab` (V4).
 7. Pendente para a View (V1-V4): `EditorComponent`, `StatusBarComponent` e `MouseHandler` ainda recebem buffer/cursor trocaveis (`SetCurrentData`, `UpdateActiveBuffer`, `UpdateActiveCursor`); `SyncActiveTab` ainda os re-liga. A leitura do arquivo inicial saiu do `OnLoad` (o `DocumentFactory` ja carrega).
 8. Arquivo inicial ilegivel (excecao de leitura): `Program.cs` abre documento vazio sem caminho. Arquivo inexistente: documento vazio COM o caminho (como antes).
+
+## R3
+
+Input, atalhos e paleta (`KeyChord`, `CommandRegistry`, `ShortcutMap`, `TypingSession`, `ClipboardOperations`, `ZoomController`, `LastDirectory`; `InputHandler` virou fachada de ~80 linhas).
+
+1. Mudanca de comportamento (F1c #2): comandos desfaziveis ("Duplicate Line", "Delete Line") executados pela paleta agora passam pelo `UndoManager` e finalizam a digitacao pendente antes (o registro executa `Undoable` via executor unico).
+2. Mudanca de comportamento: "Reset Zoom" da paleta disparava `OnZoomRequested(0)` (no-op na View, `FontSize += 0`); agora chama `ZoomController.Reset()` (mesmo efeito do Ctrl+0: `ResetZoomCommand`, fonte 16). Sem `IZoomable` registrado nada acontece.
+3. Ctrl+C / Ctrl+V tambem estao registrados como chords no Core (Copy/Paste); a View continua interceptando-os antes de `HandleShortcut` (precisa marcar `IsDirty` ao colar), entao o caminho real nao mudou.
+4. Ordem da paleta mudou: comandos do Core primeiro, depois os registrados pela View (Open Folder, Toggle Explorer/Terminal/Theme, abas, Run). Mesmos 27 itens/atalhos. "Interrupt Terminal" (Ctrl+Shift+C) fica fora da paleta, como antes.
+5. `EditorCommand` continua no namespace `SLText.Core.Engine` (`Core/Engine/EditorCommand.cs`) para nao tocar `CommandPaletteComponent` (V1); pode ser movido para `Core/Input` depois.
+6. Os `*_Bug` de MoveWordLeft/DeleteWordLeft foram preservados (a unificacao em `MoveWordCommand`/`DeleteRangeCommand` nao exigiu corrigi-los).
+7. Pendente para a View: `WindowManager.RegisterViewCommands` e provisorio (V4 deve mover para um controller); zoom/scroll agora via `_inputHandler.Zoom.{ZoomRequested,ScrollRequested}`.

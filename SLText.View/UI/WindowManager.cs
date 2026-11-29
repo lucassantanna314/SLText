@@ -3,6 +3,7 @@ using Silk.NET.Windowing;
 using SkiaSharp;
 using SLText.Core.Documents;
 using SLText.Core.Engine;
+using SLText.Core.Input;
 using SLText.View.Components;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
@@ -112,90 +113,7 @@ public class WindowManager : IDisposable
             nativeDialog.Modal = _modal;
         }
 
-        _inputHandler.OnTabCloseRequested += () => CloseActiveTab();
-
-        _inputHandler.OnNextTabRequested += () =>
-        {
-            _documents.Next();
-            SyncActiveTab(false);
-        };
-
-        _inputHandler.OnPreviousTabRequested += () =>
-        {
-            _documents.Previous();
-            SyncActiveTab(false);
-        };
-
-        _inputHandler.OnToggleExplorerRequested += () =>
-        {
-            _explorer.IsVisible = !_explorer.IsVisible;
-        };
-
-        _inputHandler.OnOpenFolderRequested += () =>
-        {
-            if (_inputHandler.GetDialogService() is NativeDialogService dialogs)
-            {
-                string? folder = dialogs.OpenFolder(_inputHandler.GetLastDirectory());
-
-                if (!string.IsNullOrEmpty(folder))
-                {
-                    _lastDirectory = folder;
-                    _explorer.SetRootDirectory(folder);
-                    _explorer.IsVisible = true;
-                    _terminal.SetWorkingDirectory(folder);
-                    _runService.ScanProject(folder);
-                }
-            }
-        };
-
-        _inputHandler.OnFocusExplorerSearchRequested += () =>
-        {
-            _explorer.IsVisible = true;
-            _explorer.IsFocused = true;
-        };
-
-        _inputHandler.OnThemeToggleRequested += () =>
-        {
-            if (_currentTheme.Background.Red < 128)
-                ApplyTheme(EditorTheme.Light);
-            else
-                ApplyTheme(EditorTheme.Dark);
-        };
-
-        _inputHandler.OnNewTerminalTabRequested += () =>
-        {
-            if (!_terminal.IsVisible) _terminal.IsVisible = true;
-
-            _isTerminalFocused = true;
-            _terminal.CreateNewTab("bash");
-        };
-
-        _inputHandler.OnTerminalInterruptRequested += () =>
-        {
-            if (_isTerminalFocused && _terminal.IsVisible)
-            {
-                _terminal.InterruptActiveTerminal();
-            }
-            else if (!_isTerminalFocused)
-            {
-                _inputHandler.HandleCopy();
-            }
-        };
-
-        _inputHandler.OnRunRequested += () =>
-        {
-            ExecuteActiveConfiguration();
-        };
-
-        _inputHandler.OnRunConfigurationSelectorRequested += () =>
-        {
-            OpenRunConfigurationSelector();
-        };
-
-        _inputHandler.OnStopRequested += () =>
-        {
-            _terminal.ShutdownAllTerminals();
-        };
+        RegisterViewCommands();
 
         _editor.OnRunTestRequested += (line) =>
         {
@@ -555,12 +473,12 @@ public class WindowManager : IDisposable
             }
         };
 
-        _inputHandler.OnScrollRequested += (deltaX, deltaY) =>
+        _inputHandler.Zoom.ScrollRequested += (deltaX, deltaY) =>
         {
             _editor.ApplyScroll(deltaX, deltaY);
         };
 
-        _inputHandler.OnZoomRequested += (delta) =>
+        _inputHandler.Zoom.ZoomRequested += (delta) =>
         {
             _editor.FontSize += delta;
             _editor.RequestScrollToCursor();
@@ -584,6 +502,71 @@ public class WindowManager : IDisposable
         UpdateTitle();
 
         ApplyTheme(EditorTheme.Dark);
+    }
+
+    /// <summary>Comandos de UI (explorer, terminal, tema, run, abas) registrados no mesmo registro usado por atalhos e paleta.</summary>
+    private void RegisterViewCommands()
+    {
+        var reg = _inputHandler.Commands;
+        KeyChord K(string text) => KeyChord.Parse(text);
+
+        reg.Register(new EditorCommand("File", "Open Folder", () =>
+        {
+            if (_inputHandler.GetDialogService() is NativeDialogService dialogs)
+            {
+                string? folder = dialogs.OpenFolder(_inputHandler.GetLastDirectory());
+
+                if (!string.IsNullOrEmpty(folder))
+                {
+                    _lastDirectory = folder;
+                    _explorer.SetRootDirectory(folder);
+                    _explorer.IsVisible = true;
+                    _terminal.SetWorkingDirectory(folder);
+                    _runService.ScanProject(folder);
+                }
+            }
+        }, K("Ctrl+Shift+O")));
+
+        reg.Register(new EditorCommand("View", "Toggle Explorer", () => _explorer.IsVisible = !_explorer.IsVisible, K("Ctrl+B")));
+
+        reg.Register(new EditorCommand("View", "Toggle Terminal", () =>
+        {
+            if (!_terminal.IsVisible) _terminal.IsVisible = true;
+
+            _isTerminalFocused = true;
+            _terminal.CreateNewTab("bash");
+        }, K("Ctrl+Shift+T")));
+
+        reg.Register(new EditorCommand("View", "Toggle Light/Dark Theme", () =>
+        {
+            if (_currentTheme.Background.Red < 128)
+                ApplyTheme(EditorTheme.Light);
+            else
+                ApplyTheme(EditorTheme.Dark);
+        }, K("Ctrl+T")));
+
+        reg.Register(new EditorCommand("Search", "Focus Explorer Search", () =>
+        {
+            _explorer.IsVisible = true;
+            _explorer.IsFocused = true;
+        }, K("Ctrl+Shift+F")));
+
+        reg.Register(new EditorCommand("Tabs", "Close Tab", () => CloseActiveTab(), K("Ctrl+W")));
+        reg.Register(new EditorCommand("Tabs", "Next Tab", () => { _documents.Next(); SyncActiveTab(false); }, K("Ctrl+Tab")));
+        reg.Register(new EditorCommand("Tabs", "Previous Tab", () => { _documents.Previous(); SyncActiveTab(false); }, K("Ctrl+Shift+Tab")));
+
+        // Ctrl+Shift+C: interrompe o terminal focado ou, fora dele, copia (não aparece na paleta).
+        reg.Register(new EditorCommand("Terminal", "Interrupt Terminal", () =>
+        {
+            if (_isTerminalFocused && _terminal.IsVisible)
+                _terminal.InterruptActiveTerminal();
+            else if (!_isTerminalFocused)
+                _inputHandler.HandleCopy();
+        }, K("Ctrl+Shift+C"), inPalette: false));
+
+        reg.Register(new EditorCommand("Run", "Run Configuration", () => ExecuteActiveConfiguration(), K("F5")));
+        reg.Register(new EditorCommand("Run", "Select Run Template...", () => OpenRunConfigurationSelector(), K("Ctrl+F5")));
+        reg.Register(new EditorCommand("Run", "Stop Execution", () => _terminal.ShutdownAllTerminals(), K("Ctrl+Shift+F5")));
     }
 
     private void OpenRunConfigurationSelector()
@@ -720,7 +703,7 @@ public class WindowManager : IDisposable
         if (ctrl && shift && key == Key.P)
         {
             _commandPalette.IsVisible = true;
-            _commandPalette.LoadCommands(_inputHandler.GetRegisteredCommands());
+            _commandPalette.LoadCommands(_inputHandler.Commands.PaletteCommands.ToList());
             return;
         }
 
