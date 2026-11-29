@@ -86,3 +86,17 @@ Controllers e composicao (`DocumentController`, `DocumentViewSync`, `SearchContr
 6. Preservado: troca de tema nao recalcula as regras de sintaxe do editor (cores de sintaxe so mudam ao trocar de aba/arquivo).
 7. `PaintCache.Shared` continua estatico e NAO e thread-safe: testes que montam componentes em paralelo falham com `Dictionary` corrompido; `SLText.View.Tests/Composition/AssemblyParallelism.cs` desliga a paralelizacao do assembly. Injetar `PaintCache` (ou torna-lo thread-safe) fica para depois (~30 pontos de uso).
 8. `FileExplorerComponent`/`TerminalComponent`/`EditorComponent` estavam acima de 400 linhas; foram extraidos `FileTreeFilter`, `TerminalInstance`, `TerminalOutputParser`, `TerminalTabBar` e `Canvas/SelectionRenderer` (sem mudanca de logica). `EditorComponent` fica em 399 linhas: proxima extracao natural e a logica de scrollbars.
+
+## T2
+
+Testes do editor e estilos da View (`SLText.View.Tests/Editor/**`, `Styles/**`; render em `SKBitmap` raster, sem janela/GL).
+
+1. Bug: `HtmlDefinition` (linha 15) e `XmlDefinition` (linha 11) tem a regra de comentario com padrao vazio (`@""`); provavelmente era `<!--.*?-->`. Comentarios HTML/XML nao sao destacados e a regex vazia casa tamanho 0 em toda posicao. Fixado em `SyntaxProviderTests.MarkupComment_RuleHasEmptyPattern_...`. Sugestao: restaurar o padrao `<!--.*?-->` (com `(?s)` se multilinha).
+2. `SharedRules.GetCssRules` (valor): `(?<=:\s*)[^;{}]+` casa com o espaco inicial (`" red"`), colorindo o espaco. Inocuo visualmente; fixado em `Css_Value_IncludesLeadingSpace`.
+3. `GutterRenderer` reconhece `[Fact]/[Test]/[TestMethod]` para o icone, mas `EditorComponent.HandleGutterClick` (e o `TestAttributeRegex` do proprio Gutter, nao usado) inclui `[TestClass]`; clicar em `[TestClass]` dispara run sem icone. Regex duplicada em dois arquivos.
+4. `GutterRenderer.Render` calcula a largura pelo ultimo numero de linha *visivel* (`visibleLineNumbers[^1]`), nao pelo total; `EditorComponent` passa todas as linhas, entao coincide com `GetGutterWidth`.
+5. `CursorManager.SetPosition` limita a linha ao buffer, logo `BracketRenderer` nunca recebe linha fora do intervalo na pratica.
+6. `EditorComponent.ApplyScroll` usa 10px fixos por caractere (`maxChars * 10`) para o maximo horizontal, enquanto as scrollbars usam `MeasureText(" ")`: inconsistencia com fontes de largura diferente de 10.
+7. `EditorComponent.Render/ApplyScroll/OnMouseDown` usam `GetLines().Max(...)`: lancam se o buffer devolvesse zero linhas (hoje o `TextBuffer` sempre tem >= 1).
+8. Seam ausente: `EditorComponent` instancia `SyntaxProvider` e usa `PaintCache.Shared` diretamente; testado via render raster/hash de pixels, sem injecao.
+
