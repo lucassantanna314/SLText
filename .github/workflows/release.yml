@@ -5,7 +5,22 @@ on:
     branches: [ "main" ]
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # Só o Core: não depende de janela/GL. Os testes da View rodam localmente (precisam de display).
+      - name: Test Core
+        run: dotnet test SLText.Core.Tests -c Release
+
   build-linux:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -110,6 +125,7 @@ jobs:
           path: "*.rpm"
 
   build-windows:
+    needs: test
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

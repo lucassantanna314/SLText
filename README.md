@@ -202,11 +202,13 @@ dotnet build SLText.slnx
 dotnet test SLText.slnx
 dotnet test SLText.slnx --collect:"XPlat Code Coverage" --results-directory ./coverage
 
-Os relatórios de cobertura (`coverage.cobertura.xml`) ficam em `./coverage`. Os testes rodam só
-localmente (o CI de release não os executa, para manter o deploy rápido): rode `dotnet test SLText.slnx`
-antes de subir na `main`. Parte dos testes da View monta o `CompositionRoot` e precisa de um ambiente
-gráfico (display), por isso não rodam num runner sem tela. A paralelização do assembly de testes da View
-está desligada (o `PaintCache.Shared` é estático e não é thread-safe).
+Os relatórios de cobertura (`coverage.cobertura.xml`) ficam em `./coverage`.
+
+O CI de release roda só `SLText.Core.Tests` (rápido, sem janela) antes de gerar os pacotes. Os testes da
+View ficam para rodar localmente: parte deles monta o `CompositionRoot` e precisa de ambiente gráfico
+(display), então não rodam num runner sem tela. Rode `dotnet test SLText.slnx` antes de subir na `main`.
+A paralelização do assembly de testes da View está desligada (o `PaintCache.Shared` é estático e não é
+thread-safe).
 
 🤝 Como Contribuir
 
