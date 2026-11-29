@@ -13,7 +13,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0
+          dotnet-version: 10.0.x
 
       - name: Restore
         run: dotnet restore
@@ -72,6 +72,40 @@ jobs:
           name: linux-deb
           path: "*.deb"
 
+      - name: Create .RPM Package (Fedora)
+        run: |
+          VERSION="0.${{ github.run_number }}"
+          sudo apt-get update && sudo apt-get install -y rpm
+
+          STAGE="$PWD/rpm-stage"
+          mkdir -p "$STAGE"
+          cp ./publish/linux/SLText "$STAGE/sltext"
+          cp SLText.View/Assets/icon.png "$STAGE/sltext.png"
+          cp sltext.metainfo.xml "$STAGE/sltext.metainfo.xml"
+          cat <<EOT > "$STAGE/sltext.desktop"
+          [Desktop Entry]
+          Name=SLText
+          Exec=/usr/bin/sltext %f
+          Icon=sltext
+          Type=Application
+          Categories=Development;TextEditor;
+          MimeType=text/plain;
+          Terminal=false
+          EOT
+
+          rpmbuild -bb Installer/sltext.spec \
+            --define "_topdir $PWD/rpmbuild" \
+            --define "pkg_version $VERSION" \
+            --define "stage_dir $STAGE"
+
+          cp rpmbuild/RPMS/x86_64/*.rpm "SLText_${VERSION}_Fedora_x64.rpm"
+
+      - name: Upload RPM Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-rpm
+          path: "*.rpm"
+
   build-windows:
     runs-on: windows-latest
     steps:
@@ -80,7 +114,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0
+          dotnet-version: 10.0.x
 
       - name: Restore
         run: dotnet restore
@@ -113,4 +147,5 @@ jobs:
           generate_release_notes: true
           files: |
             linux-deb/*.deb
+            linux-rpm/*.rpm
             windows-exe/*.exe
