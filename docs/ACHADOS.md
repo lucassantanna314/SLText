@@ -53,3 +53,11 @@ Documentos e Undo por aba (`EditorDocument`, `DocumentManager`, `DocumentFactory
 6. `OpenFileCommand`/`NewFileCommand` perderam os parametros mortos (buffer, cursor, dialogs, saveCommand, isDirtyCheck, undoManager) - F1c #1 parcialmente tratado; o fluxo "sujo -> perguntar" continua so em `WindowManager.CloseActiveTab` (V4).
 7. Pendente para a View (V1-V4): `EditorComponent`, `StatusBarComponent` e `MouseHandler` ainda recebem buffer/cursor trocaveis (`SetCurrentData`, `UpdateActiveBuffer`, `UpdateActiveCursor`); `SyncActiveTab` ainda os re-liga. A leitura do arquivo inicial saiu do `OnLoad` (o `DocumentFactory` ja carrega).
 8. Arquivo inicial ilegivel (excecao de leitura): `Program.cs` abre documento vazio sem caminho. Arquivo inexistente: documento vazio COM o caminho (como antes).
+
+## R4
+
+Busca/performance do buffer. Criado `SLText.Core/Editing/SearchSession.cs` (termo, resultados, indice, Next/Previous/MoveToNearest, `FindAll`/`FindNext` estaticos sem alocar string por linha, via `TextBuffer.GetLineSpan`). `TextBuffer.SearchAll`/`FindNext` delegam a ele; API publica inalterada (nova: `GetLineSpan`).
+
+1. F1a #1 (`FindNext`, `limit` nao usada, wrap): corrigido; a variavel foi removida e o wrap devolve a primeira ocorrencia do documento que comeca antes do ponto de partida.
+2. F1a #2 (`startLine >= LineCount` lancava): corrigido; linha fora do buffer recomeca do inicio (negativa vira 0,0). Teste de caracterizacao `FindNext_StartLineBeyondBuffer_Throws` atualizado para `..._DoesNotThrow`.
+3. Pendente (V4): `WindowManager` ainda tem logica propria de busca (linhas ~305, 759-782) e `EditorComponent.cs:197` usa `SearchAll`; unificar com `SearchSession` na V4. `TextBuffer.GetLines()/GetLine()` ainda alocam strings (usados pela View/renderer).

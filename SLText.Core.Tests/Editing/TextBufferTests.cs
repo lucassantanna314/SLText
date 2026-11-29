@@ -451,16 +451,15 @@ public class TextBufferTests
     }
 
     [Fact]
-    public void FindNext_StartLineBeyondBuffer_Throws()
+    public void FindNext_StartLineBeyondBuffer_DoesNotThrow()
     {
-        // Comportamento atual: o laço de wrap indexa fora do limite (ver ACHADOS F1a).
-        // Com match antes do limite retorna normalmente; sem match, lança.
+        // Corrigido em R4 (ACHADOS F1a #2): startLine fora do buffer recomeça do início.
         Assert.Equal((0, 0), TextBufferBuilder.With("foo").FindNext("foo", 5, 0));
-        Assert.ThrowsAny<Exception>(() => TextBufferBuilder.With("foo").FindNext("zzz", 5, 0));
+        Assert.Null(TextBufferBuilder.With("foo").FindNext("zzz", 5, 0));
     }
 
     [Fact]
-    public void FindNext_Wrap_OnlyFirstOccurrenceOfLineIsConsidered()
+    public void FindNext_Wrap_SameLine_ReturnsFirstOccurrence()
     {
         var b = TextBufferBuilder.With("foo foo");
         Assert.Equal((0, 0), b.FindNext("foo", 0, 7));
