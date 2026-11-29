@@ -37,6 +37,7 @@ public class DeleteWordLeftCommand : DeleteRangeCommand
             }
         }
 
+        i = GraphemeBoundaries.Snap(Buffer.GetLineSpan(line), i);
         Buffer.RemoveRange(line, i, line, col);
         Cursor.SetPosition(line, i);
     }

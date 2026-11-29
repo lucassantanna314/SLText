@@ -123,11 +123,11 @@ public class TextBufferTests
     }
 
     [Fact]
-    public void Backspace_InsideSurrogatePair_RemovesOnlyOneUnit()
+    public void Backspace_AfterSurrogatePair_RemovesWholeEmoji()
     {
         var b = TextBufferBuilder.With("😀");
         b.Backspace(0, 2);
-        Assert.Equal(1, b.GetLineLength(0));
+        Assert.Equal(0, b.GetLineLength(0));
     }
 
     // ---- InsertLine / RemoveLine ----

@@ -212,11 +212,9 @@ public class CursorManagerTests
     }
 
     [Fact]
-    public void Emoji_OccupiesTwoColumns()
+    public void Emoji_MoveRight_JumpsWholeCluster()
     {
         var (_, c) = Make("😀");
-        c.MoveRight();
-        Assert.Equal(1, c.Column); // cai no meio do par surrogate
         c.MoveRight();
         Assert.Equal(2, c.Column);
     }

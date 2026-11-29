@@ -13,8 +13,9 @@ public class BackspaceCommand : DeleteRangeCommand
 
         if (col > 0)
         {
+            int start = GraphemeBoundaries.Prev(Buffer.GetLineSpan(line), col);
             Buffer.Backspace(line, col);
-            Cursor.SetPosition(line, col - 1);
+            Cursor.SetPosition(line, start);
         }
         else if (line > 0)
         {
