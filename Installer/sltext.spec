@@ -34,13 +34,24 @@ mkdir -p %{buildroot}%{_bindir}
 mkdir -p %{buildroot}%{_datadir}/applications
 mkdir -p %{buildroot}%{_datadir}/icons/hicolor/256x256/apps
 mkdir -p %{buildroot}%{_datadir}/metainfo
-install -m 0755 %{stage_dir}/sltext %{buildroot}%{_bindir}/sltext
+# O publish traz bibliotecas nativas (libSkiaSharp.so, libnfd.so) e Assets ao lado do
+# executável; tudo precisa ficar na mesma pasta.
+mkdir -p %{buildroot}%{_prefix}/lib/sltext
+cp -a %{stage_dir}/app/. %{buildroot}%{_prefix}/lib/sltext/
+chmod 0755 %{buildroot}%{_prefix}/lib/sltext/SLText
+find %{buildroot}%{_prefix}/lib/sltext -name '*.so*' -exec chmod 0755 {} +
+cat > %{buildroot}%{_bindir}/sltext <<'EOT'
+#!/bin/sh
+exec %{_prefix}/lib/sltext/SLText "$@"
+EOT
+chmod 0755 %{buildroot}%{_bindir}/sltext
 install -m 0644 %{stage_dir}/sltext.desktop %{buildroot}%{_datadir}/applications/sltext.desktop
 install -m 0644 %{stage_dir}/sltext.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/sltext.png
 install -m 0644 %{stage_dir}/sltext.metainfo.xml %{buildroot}%{_datadir}/metainfo/sltext.metainfo.xml
 
 %files
 %{_bindir}/sltext
+%{_prefix}/lib/sltext
 %{_datadir}/applications/sltext.desktop
 %{_datadir}/icons/hicolor/256x256/apps/sltext.png
 %{_datadir}/metainfo/sltext.metainfo.xml

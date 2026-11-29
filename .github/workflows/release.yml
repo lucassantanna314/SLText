@@ -79,7 +79,10 @@ jobs:
 
           STAGE="$PWD/rpm-stage"
           mkdir -p "$STAGE"
-          cp ./publish/linux/SLText "$STAGE/sltext"
+          mkdir -p "$STAGE/app"
+          cp -a ./publish/linux/. "$STAGE/app/"
+          # usa o glfw do Fedora (3.4, suporte Wayland) em vez do embutido
+          rm -f "$STAGE/app/libglfw.so.3" "$STAGE"/app/*.pdb
           cp SLText.View/Assets/icon.png "$STAGE/sltext.png"
           cp sltext.metainfo.xml "$STAGE/sltext.metainfo.xml"
           cat <<EOT > "$STAGE/sltext.desktop"
