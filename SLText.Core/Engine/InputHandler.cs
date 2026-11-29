@@ -1,6 +1,6 @@
+using SLText.Core.Abstractions;
 using SLText.Core.Commands;
 using SLText.Core.Interfaces;
-using TextCopy;
 
 namespace SLText.Core.Engine;
 
@@ -17,6 +17,8 @@ public class InputHandler
     private string _lastDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private readonly IDialogService _dialogs;
     private TypingCommand? _currentTypingCommand;
+    private readonly IFileSystem _fileSystem;
+    private readonly IClipboard _clipboard;
     private string? _currentFilePath;
     private readonly Action<string?, bool> _onFileAction;
 
@@ -46,6 +48,8 @@ public class InputHandler
         TextBuffer buffer, 
         UndoManager undoManager, 
         IDialogService dialogs, 
+        IFileSystem fileSystem,
+        IClipboard clipboard,
         Func<bool> getIsDirty, 
         Action<string?, bool> onFileAction,
         Action onSearchRequested)
@@ -54,10 +58,12 @@ public class InputHandler
         _buffer = buffer;
         _undoManager = undoManager;
         _dialogs = dialogs;
+        _fileSystem = fileSystem;
+        _clipboard = clipboard;
         _onFileAction = onFileAction;
         
         // Inicializa o SaveCommand com a aba atual
-        _saveCommand = new SaveFileCommand(dialogs, _buffer, (path) => _onFileAction(path, false), () => _lastDirectory);
+        _saveCommand = new SaveFileCommand(dialogs, _fileSystem, _buffer, (path) => _onFileAction(path, false), () => _lastDirectory);
 
         // --- COMANDOS IMEDIATOS ---
         _immediateShortcuts.Add((true, false, "RightArrow"), () => new MoveWordRightCommand(_cursor, _buffer));
@@ -143,7 +149,7 @@ public class InputHandler
         commands.Add(new EditorCommand("Edit", "Cut", () => HandleCut(), "Ctrl+X"));
         commands.Add(new EditorCommand("Edit", "Paste", () =>
         {
-            string? text = ClipboardService.GetText();
+            string? text = _clipboard.GetText();
             if (!string.IsNullOrEmpty(text)) HandlePaste(text);
         }, "Ctrl+V"));
         commands.Add(new EditorCommand("Edit", "Duplicate Line",
@@ -192,7 +198,7 @@ public class InputHandler
         _cursor = newCursor;
         _buffer = newBuffer;
         
-        _saveCommand = new SaveFileCommand(_dialogs, _buffer, (path) => _onFileAction(path, false), () => _lastDirectory);
+        _saveCommand = new SaveFileCommand(_dialogs, _fileSystem, _buffer, (path) => _onFileAction(path, false), () => _lastDirectory);
         if (_currentFilePath != null) _saveCommand.SetPath(_currentFilePath);
     }
     
@@ -316,7 +322,7 @@ public class InputHandler
             fullText = string.Join(Environment.NewLine, selectedLines);
         }
 
-        try { ClipboardService.SetText(fullText); } catch { }
+        try { _clipboard.SetText(fullText); } catch { }
     }
     
     public void UpdateCurrentPath(string path)

@@ -1,47 +1,127 @@
 using System.Collections.Concurrent;
 using SLText.Core.Engine;
+using SLText.Testing.Fakes;
 
 namespace SLText.Core.Tests.Services;
 
 public class TerminalServiceTests
 {
+    private static (TerminalService T, FakeProcessRunner R, ConcurrentQueue<string> Data) Create()
+    {
+        var runner = new FakeProcessRunner();
+        var t = new TerminalService(runner);
+        var data = new ConcurrentQueue<string>();
+        t.OnDataReceived += data.Enqueue;
+        return (t, runner, data);
+    }
+
+    private static void WaitFor(Func<bool> cond)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < deadline && !cond()) Thread.Sleep(10);
+    }
+
     [Fact]
     public void NotStarted_IsNotRunning_AndSendCommandIsNoOp()
     {
-        var t = new TerminalService();
+        var (t, _, _) = Create();
         Assert.False(t.IsProcessRunning());
         Assert.Null(Record.Exception(() => t.SendCommand("x")));
         Assert.Null(Record.Exception(() => t.Stop()));
     }
 
     [Fact]
-    public void Echo_IsReceivedViaOnDataReceived_AndStopKillsProcess()
+    public void Start_UsesPlatformShellAndGivenWorkingDirectory()
     {
-        // Shell fixo (/bin/bash): so roda em Linux; em outros SOs o teste e no-op (Skip dinamico nao existe no xunit 2).
-        if (!OperatingSystem.IsLinux() || !File.Exists("/bin/bash")) return;
-
-        var t = new TerminalService();
-        var data = new ConcurrentQueue<string>();
-        t.OnDataReceived += data.Enqueue;
+        var (t, r, _) = Create();
+        t.Start("/work");
         try
         {
-            t.Start(Path.GetTempPath());
+            var call = Assert.Single(r.StartCalls);
+            Assert.Equal("/work", call.WorkingDirectory);
+            if (OperatingSystem.IsWindows()) Assert.Equal("powershell.exe", call.FileName);
+            else { Assert.Equal("/bin/bash", call.FileName); Assert.Equal("-i", call.Arguments); }
             Assert.True(t.IsProcessRunning());
-            t.SendCommand("echo sltext_marker_$((40+2))\n");
+        }
+        finally { t.Stop(); }
+    }
 
-            var deadline = DateTime.UtcNow.AddSeconds(10);
-            while (DateTime.UtcNow < deadline && !string.Concat(data).Contains("sltext_marker_42"))
-                Thread.Sleep(50);
+    [Fact]
+    public void Start_WithoutDirectory_DefaultsToUserProfile()
+    {
+        var (t, r, _) = Create();
+        t.Start();
+        try { Assert.Equal(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), r.StartCalls[0].WorkingDirectory); }
+        finally { t.Stop(); }
+    }
 
+    [Fact]
+    public void SendCommand_IsWrittenToProcess_AndEchoIsReceivedViaOnDataReceived()
+    {
+        var (t, r, data) = Create();
+        t.Start("/work");
+        try
+        {
+            t.SendCommand("echo sltext_marker_42\n");
+            WaitFor(() => string.Concat(data).Contains("sltext_marker_42"));
+            Assert.Equal(new[] { "echo sltext_marker_42\n" }, r.Last!.Written);
             Assert.Contains("sltext_marker_42", string.Concat(data));
         }
-        finally
+        finally { t.Stop(); }
+    }
+
+    [Fact]
+    public void StderrOutput_AlsoReachesOnDataReceived()
+    {
+        var (t, r, data) = Create();
+        t.Start("/work");
+        try
         {
-            t.Stop();
+            r.Last!.EmitError("oops");
+            WaitFor(() => string.Concat(data).Contains("oops"));
+            Assert.Contains("oops", string.Concat(data));
         }
-        // Achado: apos Stop() o Process e descartado e IsProcessRunning() lanca InvalidOperationException
+        finally { t.Stop(); }
+    }
+
+    [Fact]
+    public void SendInterrupt_WritesCtrlC()
+    {
+        var (t, r, _) = Create();
+        t.Start("/work");
+        try
+        {
+            t.SendInterrupt();
+            Assert.Equal(new[] { "\x03" }, r.Last!.Written);
+        }
+        finally { t.Stop(); }
+    }
+
+    [Fact]
+    public void Restart_KillsOldProcessAndStartsNew()
+    {
+        var (t, r, _) = Create();
+        t.Start("/a");
+        t.Restart("/b");
+        try
+        {
+            Assert.Equal(2, r.Processes.Count);
+            Assert.True(r.Processes[0].Killed);
+            Assert.Equal("/b", r.StartCalls[1].WorkingDirectory);
+            Assert.True(t.IsProcessRunning());
+        }
+        finally { t.Stop(); }
+    }
+
+    [Fact]
+    public void Stop_KillsProcess_AndIsProcessRunningThenThrows()
+    {
+        var (t, r, _) = Create();
+        t.Start("/work");
+        t.Stop();
+        Assert.True(r.Last!.Killed);
+        // Achado: apos Stop() o processo e descartado e IsProcessRunning() lanca InvalidOperationException
         // (o try/catch cobre so o 2o HasExited, nao o do guard inicial).
-        Thread.Sleep(200);
         Assert.Throws<InvalidOperationException>(() => t.IsProcessRunning());
     }
 }

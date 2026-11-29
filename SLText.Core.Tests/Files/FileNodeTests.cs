@@ -1,30 +1,29 @@
 using SLText.Core.Engine.Model;
+using SLText.Testing.Fakes;
 
 namespace SLText.Core.Tests.Files;
 
-public sealed class FileNodeTests : IDisposable
+public sealed class FileNodeTests
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "sltext-f1c-" + Guid.NewGuid().ToString("N"));
-
-    public FileNodeTests() => Directory.CreateDirectory(_dir);
-    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+    private const string Dir = "/proj";
+    private readonly FakeFileSystem _fs = new FakeFileSystem().AddDirectory(Dir);
 
     [Fact]
     public void Directory_IsDetectedAndNamed()
     {
-        var node = new FileNode(_dir, 2);
+        var node = new FileNode(Dir, _fs, 2);
         Assert.True(node.IsDirectory);
-        Assert.Equal(Path.GetFileName(_dir), node.Name);
-        Assert.Equal(_dir, node.FullPath);
+        Assert.Equal("proj", node.Name);
+        Assert.Equal(Dir, node.FullPath);
         Assert.Equal(2, node.Level);
     }
 
     [Fact]
     public void ExistingFile_IsNotDirectory()
     {
-        var f = Path.Combine(_dir, "a.cs");
-        File.WriteAllText(f, "");
-        var node = new FileNode(f);
+        var f = Dir + "/a.cs";
+        _fs.AddFile(f);
+        var node = new FileNode(f, _fs);
         Assert.False(node.IsDirectory);
         Assert.Equal("a.cs", node.Name);
         Assert.Equal(0, node.Level);
@@ -33,7 +32,7 @@ public sealed class FileNodeTests : IDisposable
     [Fact]
     public void NonExistingPath_IsNotDirectory_AndDefaultsAreFalseEmpty()
     {
-        var node = new FileNode(Path.Combine(_dir, "nada"));
+        var node = new FileNode(Dir + "/nada", _fs);
         Assert.False(node.IsDirectory);
         Assert.False(node.IsExpanded);
         Assert.False(node.IsSelected);

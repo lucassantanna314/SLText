@@ -1,51 +1,37 @@
-using System.Diagnostics;
-using System.Text;
+using SLText.Core.Abstractions;
 
 namespace SLText.Core.Engine;
 
 public class TerminalService
 {
-    private Process? _process;
-    private StreamWriter? _input;
+    private readonly IProcessRunner _runner;
+    private IShellProcess? _process;
     public event Action<string>? OnDataReceived;
+
+    public TerminalService(IProcessRunner runner)
+    {
+        _runner = runner;
+    }
 
     public void Start(string? workingDirectory = null)
     {
         var isWindows = OperatingSystem.IsWindows();
         var shell = isWindows ? "powershell.exe" : "/bin/bash";
 
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = shell,
-            Arguments = isWindows ? "-NoLogo -NoExit" : "-i",
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = workingDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            StandardOutputEncoding = System.Text.Encoding.UTF8
-        };
+        var process = _runner.Start(
+            shell,
+            isWindows ? "-NoLogo -NoExit" : "-i",
+            workingDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        _process = process;
 
-        _process = new Process { StartInfo = startInfo };
-        _process.Start();
-
-        _input = new StreamWriter(_process.StandardInput.BaseStream, new UTF8Encoding()) 
-        { 
-            AutoFlush = true 
-        };
-        
-        _input.AutoFlush = true;
-
-        Task.Run(() => ReadStream(_process.StandardOutput));
-        Task.Run(() => ReadStream(_process.StandardError));
-
+        Task.Run(() => ReadStream(process, process.StandardOutput));
+        Task.Run(() => ReadStream(process, process.StandardError));
     }
-    
-    private void ReadStream(StreamReader reader)
+
+    private void ReadStream(IShellProcess process, TextReader reader)
     {
         char[] buffer = new char[1024];
-        while (!_process!.HasExited)
+        while (!process.HasExited)
         {
             int count = reader.Read(buffer, 0, buffer.Length);
             if (count > 0)
@@ -56,48 +42,43 @@ public class TerminalService
         }
     }
 
-    public void SendCommand(string cmd) 
+    public void SendCommand(string cmd)
     {
-        if (_input != null)
-        {
-            _input.Write(cmd);
-            _input.Flush();
-        }
+        _process?.Write(cmd);
     }
-    
+
     public void Stop()
     {
         try
         {
             if (_process != null && !_process.HasExited)
             {
-                _process.Kill(true); 
+                _process.Kill();
                 _process.Dispose();
             }
         }
         catch {/* */ }
     }
-    
+
     public void SendInterrupt()
     {
         SendCommand("\x03");
     }
-    
+
     public void Restart(string? workingDirectory = null)
     {
-        Stop(); 
+        Stop();
         Start(workingDirectory);
     }
-    
+
     public bool IsProcessRunning()
     {
         if (_process == null || _process.HasExited) return false;
 
         try
         {
-            return !_process.HasExited; 
+            return !_process.HasExited;
         }
         catch { return false; }
     }
-
 }

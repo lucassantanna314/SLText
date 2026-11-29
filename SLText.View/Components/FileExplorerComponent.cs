@@ -13,6 +13,7 @@ public class FileExplorerComponent : IComponent
     private EditorTheme _theme = EditorTheme.Dark;
     private readonly SKFont _font;
     
+    private static readonly SLText.Core.Abstractions.IFileSystem _fileSystem = new SLText.View.Services.SystemFileSystem();
     private List<FileNode> _rootNodes = new();
     private string? _currentRootPath;
     private const float ItemHeight = 25;
@@ -137,7 +138,7 @@ public class FileExplorerComponent : IComponent
 
         foreach (var entry in entries)
         {
-            _rootNodes.Add(new FileNode(entry, 0));
+            _rootNodes.Add(new FileNode(entry, _fileSystem, 0));
         }
     }
 
@@ -365,7 +366,7 @@ public class FileExplorerComponent : IComponent
 
             foreach (var entry in entries)
             {
-                node.Children.Add(new FileNode(entry, node.Level + 1));
+                node.Children.Add(new FileNode(entry, _fileSystem, node.Level + 1));
             }
         }
         catch (Exception ex)

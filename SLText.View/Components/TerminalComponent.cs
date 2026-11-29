@@ -10,7 +10,7 @@ namespace SLText.View.Components;
 public class TerminalInstance
 {
     public string Title { get; set; }
-    public TerminalService Service { get; } = new();
+    public TerminalService Service { get; } = new(new SLText.View.Services.SystemProcessRunner());
     public List<string> OutputLines { get; } = new();
     public List<string> CommandHistory { get; } = new();
     public string CurrentInput { get; set; } = "";

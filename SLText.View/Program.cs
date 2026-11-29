@@ -28,6 +28,8 @@ input = new InputHandler(
     buffer, 
     undo, 
     new NativeDialogService(),
+    new SystemFileSystem(),
+    new SystemClipboard(),
     () => windowManager.IsDirty, 
     onFileAction,
     () => windowManager.OpenSearch()

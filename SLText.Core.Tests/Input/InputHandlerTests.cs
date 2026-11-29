@@ -6,9 +6,9 @@ using SLText.Testing.Fakes;
 namespace SLText.Core.Tests.Input;
 
 /// <summary>Caracterizacao do InputHandler atual (tabela de atalhos, auto-pairing, undo agrupado, zoom).</summary>
-public sealed class InputHandlerTests : IDisposable
+public sealed class InputHandlerTests
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "sltext-f1c-" + Guid.NewGuid().ToString("N"));
+    private const string _dir = "/proj";
 
     private sealed class Zoom : IZoomable { public float FontSize { get; set; } = 30f; }
 
@@ -18,6 +18,8 @@ public sealed class InputHandlerTests : IDisposable
         public CursorManager Cursor = null!;
         public UndoManager Undo = new();
         public FakeDialogService Dialog = new();
+        public FakeFileSystem Fs = new FakeFileSystem().AddDirectory(_dir);
+        public FakeClipboard Clip = new();
         public InputHandler Input = null!;
         public List<(string? Path, bool IsOpening)> FileActions = new();
         public int SearchCalls;
@@ -30,7 +32,7 @@ public sealed class InputHandlerTests : IDisposable
         {
             Buffer = TextBufferBuilder.With(text);
             Cursor = new CursorManager(Buffer);
-            Input = new InputHandler(Cursor, Buffer, Undo, Dialog, () => Dirty,
+            Input = new InputHandler(Cursor, Buffer, Undo, Dialog, Fs, Clip, () => Dirty,
                 (p, o) => FileActions.Add((p, o)), () => SearchCalls++);
             Input.OnTabCloseRequested += () => Events.Add("close");
             Input.OnNextTabRequested += () => Events.Add("next");
@@ -52,8 +54,6 @@ public sealed class InputHandlerTests : IDisposable
         public void Key(string key, bool ctrl = false, bool shift = false) => Input.HandleShortcut(ctrl, shift, key);
         public string Text => Buffer.GetAllText().Replace(Environment.NewLine, "\n");
     }
-
-    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
 
     // ---------- digitação, auto-pairing ----------
 
@@ -366,12 +366,58 @@ public sealed class InputHandlerTests : IDisposable
     [Fact]
     public void Copy_WithSelection_LeavesBufferUntouched_AndNeverThrows()
     {
-        // Achado: TextCopy depende de xclip/wl-copy no Linux; em ambiente headless a excecao e engolida (catch vazio).
+        // Falha do clipboard (ex.: sem xclip/wl-copy no Linux) e engolida (catch vazio).
         var h = new Harness("abc\ndef");
+        h.Clip.SetFailure = new InvalidOperationException("sem clipboard");
         h.Cursor.SetSelection(0, 1, 1, 2);
         Assert.Null(Record.Exception(() => h.Input.HandleCopy()));
         Assert.Equal("abc\ndef", h.Text);
         Assert.True(h.Cursor.HasSelection);
+    }
+
+    [Fact]
+    public void Copy_WithSelection_PutsSelectedTextOnClipboard()
+    {
+        var h = new Harness("abcdef");
+        h.Cursor.SetSelection(0, 1, 0, 4);
+        h.Input.HandleCopy();
+        Assert.Equal("bcd", h.Clip.Text);
+        Assert.Equal("abcdef", h.Text);
+    }
+
+    [Fact]
+    public void Copy_MultiLineSelection_JoinsWithNewLine()
+    {
+        var h = new Harness("abc\ndef");
+        h.Cursor.SetSelection(0, 1, 1, 2);
+        h.Input.HandleCopy();
+        Assert.Equal("bc" + Environment.NewLine + "de", h.Clip.Text);
+    }
+
+    [Fact]
+    public void Cut_Then_PasteViaPalette_RoundtripsThroughClipboard()
+    {
+        var h = new Harness("abcdef");
+        h.Cursor.SetSelection(0, 1, 0, 4);
+        h.Key("X", ctrl: true);
+        Assert.Equal("bcd", h.Clip.Text);
+        Assert.Equal("aef", h.Text);
+
+        h.Cursor.SetPosition(0, 3);
+        h.Input.GetRegisteredCommands().Single(c => c.Name == "Paste").Action();
+        Assert.Equal("aefbcd", h.Text);
+    }
+
+    [Fact]
+    public void PasteCommand_WithEmptyOrNullClipboard_DoesNothing()
+    {
+        var h = new Harness("ab");
+        var paste = h.Input.GetRegisteredCommands().Single(c => c.Name == "Paste");
+        h.Clip.Text = null;
+        paste.Action();
+        h.Clip.Text = "";
+        paste.Action();
+        Assert.Equal("ab", h.Text);
     }
 
     [Fact]
@@ -398,27 +444,25 @@ public sealed class InputHandlerTests : IDisposable
     [Fact]
     public void CtrlS_WithoutPath_AsksSaveDialog_AndNotifiesFileAction()
     {
-        Directory.CreateDirectory(_dir);
-        var path = Path.Combine(_dir, "s.txt");
+        var path = _dir + "/s.txt";
         var h = new Harness("conteudo");
         h.Dialog.EnqueueSaveFile(path);
         h.Key("S", ctrl: true);
 
-        Assert.Equal("conteudo", File.ReadAllText(path));
+        Assert.Equal("conteudo", h.Fs.ReadAllText(path));
         Assert.Equal(new[] { ((string?)path, false) }, h.FileActions);
     }
 
     [Fact]
     public void CtrlS_AfterUpdateCurrentPath_SavesWithoutDialog()
     {
-        Directory.CreateDirectory(_dir);
-        var path = Path.Combine(_dir, "t.txt");
+        var path = _dir + "/t.txt";
         var h = new Harness("x");
         h.Input.UpdateCurrentPath(path);
         h.Key("S", ctrl: true);
 
         Assert.Empty(h.Dialog.SaveFileCalls);
-        Assert.True(File.Exists(path));
+        Assert.True(h.Fs.FileExists(path));
     }
 
     [Fact]
