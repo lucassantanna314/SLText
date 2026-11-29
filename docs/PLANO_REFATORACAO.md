@@ -45,7 +45,7 @@
 - [x] R1 Abstrações · [x] R2 Documentos · [x] R3 Input/Registry · [x] R4 Busca/Buffer
 - [x] V1 Base de componentes · [x] V2 Layout/Hosting · [x] V3 Roteamento · [x] V4 Controllers/Composição
 - [x] T1 Componentes · [x] T2 Editor/Render · [x] T3 Input/Controllers
-- [ ] F5 Fechamento (README, cobertura, CI)
+- [x] F5 Fechamento (README, cobertura, CI)
 
 ### 0.6 Mapa rápido do código atual (para os agentes não precisarem redescobrir)
 - `SLText.Core/Engine/`: `TextBuffer` (List<List<char>>), `CursorManager`, `UndoManager` (limite 200), `TabManager`+`Model/TabInfo`, `InputHandler` (tabela de atalhos + eventos), `EditorCommand`, `TerminalService`, `BlockAnalyzer`, `Strategies/*` (indentação).
@@ -317,14 +317,14 @@ F0 ─► F1a ┐
 | Core `net10.0` + testes | Mesmo TFM nos projetos de teste |
 
 ## 8. Definição de pronto
-- [ ] `dotnet build SLText.slnx` 0 erros / 0 warnings novos
-- [ ] `dotnet test SLText.slnx` verde; cobertura Core ≥ 80%, View (lógica) ≥ 60%
-- [ ] Matriz da seção 5 completa
-- [ ] Nenhum arquivo da View > 400 linhas; `InputHandler` ≤ 100 linhas; `Program.cs` ≤ 15 linhas
-- [ ] Core sem referência a Skia/Silk/TextCopy/`File`/`Directory`/`Process`
-- [ ] CI roda testes antes de gerar `.deb`/`.rpm`/`.exe`
-- [ ] README atualizado; `docs/ACHADOS.md` triado
-- [ ] App abre e funciona (smoke manual) em Wayland
+- [x] `dotnet build SLText.slnx` 0 erros / 0 warnings novos
+- [x] `dotnet test SLText.slnx` verde; cobertura Core ≥ 80%, View (lógica) ≥ 60%
+- [x] Matriz da seção 5 completa
+- [x] Nenhum arquivo da View > 400 linhas; `InputHandler` ≤ 100 linhas; `Program.cs` ≤ 15 linhas
+- [x] Core sem referência a Skia/Silk/TextCopy/`File`/`Directory`/`Process`
+- [x] CI roda testes antes de gerar `.deb`/`.rpm`/`.exe`
+- [x] README atualizado; `docs/ACHADOS.md` triado
+- [ ] App abre e funciona (smoke manual) em Wayland — pendente: usuário
 
 ---
 
