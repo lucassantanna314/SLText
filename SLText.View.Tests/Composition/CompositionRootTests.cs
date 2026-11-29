@@ -61,7 +61,7 @@ public class CompositionRootTests
         var reg = TestApp.Create().App.Input.Commands;
         foreach (var name in new[]
                  {
-                     "Open Folder", "Toggle Explorer", "Toggle Terminal", "Toggle Light/Dark Theme",
+                     "Open Folder", "Toggle Explorer", "Toggle Terminal", "Next Theme",
                      "Focus Explorer Search", "Close Tab", "Next Tab", "Previous Tab", "Interrupt Terminal",
                      "Run Configuration", "Select Run Template...", "Stop Execution",
                  })

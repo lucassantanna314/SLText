@@ -312,12 +312,16 @@ public class EditorComponent : IComponent, IThemeable, IZoomable
 
     public void RequestScrollToCursor() => _needScrollToCursor = true;
 
+    /// <summary>Disparado quando o tamanho da fonte muda de fato (zoom, reset, configurações).</summary>
+    public event Action<float>? FontSizeChanged;
+
     public float FontSize
     {
         get => _font.Size;
         set
         {
             float newSize = Math.Clamp(value, 8, 72);
+            bool changed = _font.Size != newSize;
             _font.Size = newSize;
 
             _font.GetFontMetrics(out var metrics);
@@ -325,6 +329,7 @@ public class EditorComponent : IComponent, IThemeable, IZoomable
             _viewport.UpdateLineHeight(_lineHeight);
 
             RequestScrollToCursor();
+            if (changed) FontSizeChanged?.Invoke(newSize);
         }
     }
 

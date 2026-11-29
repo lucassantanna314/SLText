@@ -114,4 +114,14 @@ public class ThemeControllerTests
         palette.HandleInput("", true);
         Assert.NotNull(palette.GetSelectedCommand());
     }
+
+    [Fact]
+    public void Next_percorre_todos_os_temas_em_sequencia_e_volta_ao_primeiro()
+    {
+        var themes = new[] { EditorTheme.Dark, EditorTheme.Light, new EditorTheme { Name = "Rose" } };
+        var c = new ThemeController(themes[0], themes);
+        var seen = new List<string>();
+        for (int n = 0; n < 4; n++) { c.Next(); seen.Add(c.Current.Name); }
+        Assert.Equal(new[] { "Light", "Rose", "Dark", "Light" }, seen);
+    }
 }

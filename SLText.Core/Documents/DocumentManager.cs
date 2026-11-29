@@ -16,6 +16,9 @@ public class DocumentManager : IActiveDocumentProvider
     public event Action<EditorDocument?>? ActiveChanged;
     public event Action<EditorDocument>? DocumentDirtyChanged;
 
+    /// <summary>Disparado quando abas são adicionadas, trocadas, fechadas ou a ativa muda.</summary>
+    public event Action? DocumentsChanged;
+
     public void Add(EditorDocument doc)
     {
         var before = ActiveOrNull;
@@ -81,5 +84,6 @@ public class DocumentManager : IActiveDocumentProvider
     {
         var after = ActiveOrNull;
         if (!ReferenceEquals(before, after)) ActiveChanged?.Invoke(after);
+        DocumentsChanged?.Invoke();
     }
 }

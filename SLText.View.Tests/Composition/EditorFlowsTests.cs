@@ -200,8 +200,9 @@ public class EditorFlowsTests
     public void Palette_ToggleTheme_SwitchesTheme()
     {
         var app = Make().App;
-        RunPalette(app, "theme");
-        Assert.False(app.Themes.IsDark);
+        var before = app.Themes.Current.Name;
+        RunPalette(app, "next theme");
+        Assert.NotEqual(before, app.Themes.Current.Name);
     }
 
     [Fact]

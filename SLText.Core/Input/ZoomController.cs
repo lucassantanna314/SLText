@@ -11,6 +11,9 @@ public sealed class ZoomController
     /// <summary>Alvo do "Reset Zoom"; definido pela View quando o editor existe.</summary>
     public IZoomable? Zoomable { get; set; }
 
+    /// <summary>Tamanho de fonte restaurado por "Reset Zoom" (vem das configurações).</summary>
+    public float DefaultFontSize { get; set; } = 16f;
+
     public event Action<float>? ZoomRequested;
     public event Action<float, float>? ScrollRequested;
 
@@ -18,7 +21,7 @@ public sealed class ZoomController
 
     public void Reset()
     {
-        if (Zoomable != null) new ResetZoomCommand(Zoomable).Execute();
+        if (Zoomable != null) new ResetZoomCommand(Zoomable, DefaultFontSize).Execute();
     }
 
     public void HandleScroll(float deltaY, bool ctrl, bool shift)

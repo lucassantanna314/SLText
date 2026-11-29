@@ -79,13 +79,15 @@ public class ThemeAllComponentsTests
         Assert.True(app.Themes.IsDark);
         using var dark = Draw(app, "StatusBar");
 
+        var first = app.Themes.Current.Name;
         app.Key(Silk.NET.Input.Key.T, ctrl: true);
-        Assert.False(app.Themes.IsDark);
-        using var light = Draw(app, "StatusBar");
-        Assert.False(AppDriver.SameBits(dark, light));
+        Assert.NotEqual(first, app.Themes.Current.Name);
+        using var next = Draw(app, "StatusBar");
+        Assert.False(AppDriver.SameBits(dark, next));
 
-        app.Key(Silk.NET.Input.Key.T, ctrl: true);
-        Assert.True(app.Themes.IsDark);
+        for (int i = 1; i < app.Themes.AvailableThemes.Count; i++)
+            app.Key(Silk.NET.Input.Key.T, ctrl: true);
+        Assert.Equal(first, app.Themes.Current.Name);
     }
 
     [Fact]

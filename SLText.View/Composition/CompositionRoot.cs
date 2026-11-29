@@ -9,6 +9,7 @@ using SLText.View.Hosting;
 using SLText.View.Input;
 using SLText.View.Input.Targets;
 using SLText.View.Services;
+using SLText.View.Styles;
 using SLText.View.UI;
 using SLText.View.UI.Input;
 
@@ -20,7 +21,8 @@ public sealed record PlatformServices(
     IDialogService Dialogs,
     IClipboard Clipboard,
     IProcessRunner Processes,
-    Func<WindowHost>? HostFactory = null)
+    Func<WindowHost>? HostFactory = null,
+    string? ConfigDirectory = null)
 {
     public static PlatformServices Default() => new(
         new SystemFileSystem(), new NativeDialogService(), new SystemClipboard(), new SystemProcessRunner());
@@ -61,7 +63,14 @@ public static class CompositionRoot
         // --- Core ---
         var documentFactory = new DocumentFactory(services.FileSystem);
         var documents = new DocumentManager();
-        documents.Add(CreateInitialDocument(documentFactory, fileToOpen));
+        // Configurações/sessão são lidas cedo para restaurar as abas quando nenhum arquivo foi pedido.
+        var settingsService = new SettingsService(services.FileSystem, services.ConfigDirectory);
+        settingsService.Load();
+        var settings = settingsService.Settings;
+        var session = settingsService.Session;
+        if (fileToOpen == null) RestoreTabs(documents, documentFactory, services.FileSystem, session);
+        if (documents.Documents.Count == 0)
+            documents.Add(CreateInitialDocument(documentFactory, fileToOpen));
 
         var requests = new EditorRequests();
         var modal = new ModalComponent();
@@ -82,7 +91,12 @@ public static class CompositionRoot
 
         if (services.Dialogs is NativeDialogService native) native.Modal = modal;
 
-        var themes = new ThemeController();
+        // Configurações: defaults embutidos + settings.json do usuário; temas embutidos + ~/.config/SLText/themes.
+        var themeDir = services.ConfigDirectory != null ? Path.Combine(services.ConfigDirectory, "themes") : null;
+        var themeResult = new ThemeLoader(themeDir).Load();
+        foreach (var warning in themeResult.Warnings) Console.Error.WriteLine($"[tema] {warning}");
+        var initialTheme = themeResult.Find(settings.Theme) ?? themeResult.Find("Dark") ?? EditorTheme.Dark;
+        var themes = new ThemeController(initialTheme, themeResult.Themes);
         themes.Register(editor, statusBar, explorer, palette, tabs, search, terminal, modal);
 
         var focus = new FocusManager();
@@ -91,6 +105,8 @@ public static class CompositionRoot
         focus.RegisterOverlay(FocusTarget.Search, () => search.IsVisible);
         focus.PaneChanged += pane => explorer.IsFocused = pane == FocusTarget.Explorer;
 
+        editor.FontSize = settings.FontSize;
+        input.Zoom.DefaultFontSize = settings.FontSize;
         input.Zoom.ScrollRequested += editor.ApplyScroll;
         input.Zoom.ZoomRequested += delta =>
         {
@@ -108,6 +124,22 @@ public static class CompositionRoot
 
         foreach (var provider in new ICommandProvider[] { workspace, themes, documentController, runController })
             provider.RegisterCommands(input.Commands);
+
+        // --- Persistência automática (tema, fonte, pasta atual e abas) ---
+        if (fileToOpen == null && session.LastRootDirectory is { } lastRoot && services.FileSystem.DirectoryExists(lastRoot))
+            workspace.RestoreRoot(lastRoot);
+
+        void SaveSession() => settingsService.SaveSessionDebounced(new SessionState
+        {
+            LastRootDirectory = explorer.RootDirectory,
+            OpenTabs = documents.Documents.Where(d => d.FilePath != null).Select(d => d.FilePath!).ToList(),
+            ActiveTab = documents.ActiveOrNull?.FilePath,
+        });
+        void SaveSettings() => settingsService.SaveSettingsDebounced(editor.FontSize, themes.Current.Name);
+        themes.ThemeChanged += _ => SaveSettings();
+        editor.FontSizeChanged += _ => SaveSettings();
+        explorer.RootChanged += _ => SaveSession();
+        documents.DocumentsChanged += SaveSession;
 
         // --- Input ---
         var modifiers = new SilkModifierKeys();
@@ -149,6 +181,7 @@ public static class CompositionRoot
             title => host.Title = title);
         var frame = new FrameRenderer(themes, documents, editor, statusBar, explorer, tabs, terminal, modal, search, palette);
         var window = new WindowManager(host, frame, binder, sync, terminal);
+        host.Closing += settingsService.Flush;
 
         return new EditorApp
         {
@@ -157,6 +190,24 @@ public static class CompositionRoot
             Search = searchController, Editor = editor, Modal = modal, Explorer = explorer, Terminal = terminal,
             Palette = palette, StatusBar = statusBar, Tabs = tabs,
         };
+    }
+
+    /// <summary>Reabre as abas da sessão anterior (só arquivos que ainda existem e podem ser lidos).</summary>
+    private static void RestoreTabs(DocumentManager documents, DocumentFactory factory, IFileSystem fs, SessionState session)
+    {
+        foreach (var path in session.OpenTabs)
+        {
+            try
+            {
+                if (fs.FileExists(path)) documents.Add(factory.Create(path));
+            }
+            catch (Exception) { /* arquivo ilegível: ignora */ }
+        }
+        if (session.ActiveTab != null)
+        {
+            var active = documents.FindByPath(session.ActiveTab);
+            if (active != null) documents.Select(documents.IndexOf(active));
+        }
     }
 
     /// <summary>Arquivo ilegível (exceção de leitura): abre um documento vazio.</summary>

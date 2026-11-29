@@ -52,6 +52,14 @@ public sealed class WorkspaceController : ICommandProvider
         _run.Scan(folder);
     }
 
+    /// <summary>Restaura a pasta da sessão anterior (sem diálogo).</summary>
+    public void RestoreRoot(string folder)
+    {
+        _explorer.SetRootDirectory(folder);
+        _terminal.SetWorkingDirectory(folder);
+        _run.Scan(folder);
+    }
+
     public void ToggleExplorer() => _explorer.IsVisible = !_explorer.IsVisible;
 
     public void ToggleTerminal()

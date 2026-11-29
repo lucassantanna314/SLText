@@ -40,6 +40,8 @@ public class FakeFileSystem : IFileSystem
     public bool FileExists(string path) => _files.ContainsKey(path);
     public bool DirectoryExists(string path) => _dirs.Contains(path);
 
+    public void CreateDirectory(string path) => _dirs.Add(path);
+
     public string[] GetFileSystemEntries(string directory)
     {
         if (!_dirs.Contains(directory)) throw new DirectoryNotFoundException(directory);

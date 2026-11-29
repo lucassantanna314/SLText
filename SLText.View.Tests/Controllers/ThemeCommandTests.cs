@@ -8,12 +8,19 @@ public class ThemeCommandTests
     public void ToggleThemeCommand_SwitchesTheme_ViaShortcut()
     {
         var app = TestApp.Create().App;
-        Assert.True(app.Themes.IsDark);
+        var first = app.Themes.Current.Name;
+        int count = app.Themes.AvailableThemes.Count;
+        Assert.True(count > 2);
 
         app.Input.HandleShortcut(true, false, "T");
-        Assert.False(app.Themes.IsDark);
+        var second = app.Themes.Current.Name;
+        Assert.NotEqual(first, second);
 
-        app.Input.Commands.Find("Toggle Light/Dark Theme")!.Action();
-        Assert.True(app.Themes.IsDark);
+        app.Input.Commands.Find("Next Theme")!.Action();
+        Assert.NotEqual(second, app.Themes.Current.Name);
+
+        // Dá a volta completa pela lista e retorna ao primeiro tema.
+        for (int i = 2; i < count; i++) app.Input.HandleShortcut(true, false, "T");
+        Assert.Equal(first, app.Themes.Current.Name);
     }
 }

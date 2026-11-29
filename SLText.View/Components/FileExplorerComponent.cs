@@ -19,6 +19,8 @@ public class FileExplorerComponent : IComponent, IThemeable
     private List<FileNode> _rootNodes = new();
     private string? _currentRootPath;
     private const float ItemHeight = 25;
+    public string? RootDirectory => _currentRootPath;
+    public event Action<string>? RootChanged;
     public bool HasRoot => !string.IsNullOrEmpty(_currentRootPath);
     
     private float _scrollY = 0;
@@ -71,6 +73,7 @@ public class FileExplorerComponent : IComponent, IThemeable
         _scrollY = 0;
         _maxContentWidth = 0;
         Refresh();
+        RootChanged?.Invoke(path);
     }
     
     private float GetTotalHeight(IEnumerable<FileNode> nodes)

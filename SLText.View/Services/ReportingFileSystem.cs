@@ -30,6 +30,7 @@ public sealed class ReportingFileSystem : IFileSystem
     public string ReadAllText(string path) => _inner.ReadAllText(path);
     public bool FileExists(string path) => _inner.FileExists(path);
     public bool DirectoryExists(string path) => _inner.DirectoryExists(path);
+    public void CreateDirectory(string path) => _inner.CreateDirectory(path);
     public string[] GetFileSystemEntries(string directory) => _inner.GetFileSystemEntries(directory);
     public string[] FindFiles(string root, string fileName) => _inner.FindFiles(root, fileName);
 }

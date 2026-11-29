@@ -4,6 +4,8 @@ namespace SLText.View.Styles;
 
 public class EditorTheme
 {
+    public string Name { get; set; } = "";
+
     public SKColor Background { get; set; }
     public SKColor Foreground { get; set; }
     public SKColor GutterBackground { get; set; }
@@ -35,6 +37,7 @@ public class EditorTheme
 
     public static EditorTheme Dark => new EditorTheme
     {
+        Name = "Dark",
         Background = new SKColor(30, 30, 30),
         Foreground = new SKColor(188, 190, 196),
         GutterBackground = new SKColor(40, 40, 40),
@@ -67,6 +70,7 @@ public class EditorTheme
 
     public static EditorTheme Light => new EditorTheme
     {
+        Name = "Light",
         Background = new SKColor(245, 245, 247), 
         Foreground = new SKColor(36, 41, 46),
         GutterBackground = new SKColor(238, 238, 240), 
