@@ -1,4 +1,5 @@
 using SkiaSharp;
+using SLText.Core.Documents;
 using SLText.Core.Engine;
 using SLText.View.Abstractions;
 using SLText.View.Styles;
@@ -8,7 +9,7 @@ namespace SLText.View.Components;
 public class TabComponent : IComponent
 {
     public SKRect Bounds { get; set; }
-    private readonly TabManager _tabManager;
+    private readonly DocumentManager _documents;
     private readonly SKFont _font;
     private EditorTheme _theme = EditorTheme.Dark;
     
@@ -18,9 +19,9 @@ public class TabComponent : IComponent
     private float _scrollX = 0;
     public float ScrollX { get => _scrollX; set => _scrollX = value; }
 
-    public TabComponent(TabManager tabManager)
+    public TabComponent(DocumentManager documents)
     {
-        _tabManager = tabManager;
+        _documents = documents;
         
         string fontPath = Path.Combine(AppContext.BaseDirectory, "Assets", "JetBrainsMono-Regular.ttf");
         var typeface = File.Exists(fontPath) ? SKTypeface.FromFile(fontPath) : SKTypeface.FromFamilyName("monospace");
@@ -31,7 +32,7 @@ public class TabComponent : IComponent
 
     public void Render(SKCanvas canvas)
     {
-        if (_tabManager.Tabs.Count == 0) return;
+        if (_documents.Documents.Count == 0) return;
 
         using var barBg = new SKPaint { Color = _theme.StatusBarBackground };
         canvas.DrawRect(Bounds, barBg);
@@ -42,10 +43,10 @@ public class TabComponent : IComponent
 
         float currentX = Bounds.Left + 5;
 
-        for (int i = 0; i < _tabManager.Tabs.Count; i++)
+        for (int i = 0; i < _documents.Documents.Count; i++)
         {
-            var tab = _tabManager.Tabs[i];
-            bool isActive = i == _tabManager.ActiveTabIndex;
+            var tab = _documents.Documents[i];
+            bool isActive = i == _documents.ActiveIndex;
 
             var tabRect = new SKRect(currentX, Bounds.Top + 5, currentX + TabMinWidth, Bounds.Bottom);
 
@@ -108,22 +109,22 @@ public class TabComponent : IComponent
         float adjustedX = x - Bounds.Left + _scrollX;
         int index = (int)(adjustedX / (TabMinWidth + 2));
 
-        if (index >= 0 && index < _tabManager.Tabs.Count) return index;
+        if (index >= 0 && index < _documents.Documents.Count) return index;
         return -1;
     }
 
     public void ApplyScroll(float deltaX)
     {
-        float totalWidth = _tabManager.Tabs.Count * (TabMinWidth + 2);
+        float totalWidth = _documents.Documents.Count * (TabMinWidth + 2);
         float maxScroll = Math.Max(0, totalWidth - Bounds.Width + 20);
         _scrollX = Math.Clamp(_scrollX + deltaX, 0, maxScroll);
     }
     
     public void EnsureActiveTabVisible()
     {
-        if (_tabManager.ActiveTabIndex == -1) return;
+        if (_documents.ActiveIndex == -1) return;
 
-        float tabStartX = 5 + (_tabManager.ActiveTabIndex * (TabMinWidth + 2));
+        float tabStartX = 5 + (_documents.ActiveIndex * (TabMinWidth + 2));
         float tabEndX = tabStartX + TabMinWidth;
 
         if (tabStartX < _scrollX)

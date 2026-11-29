@@ -1,12 +1,18 @@
-﻿using SLText.Core.Engine;
+using SLText.Core.Documents;
+using SLText.Core.Engine;
 using SLText.View.Services;
 using SLText.View.UI;
 
 string? fileToOpen = args.Length > 0 ? args[0] : null;
 
-var buffer = new TextBuffer();
-var cursor = new CursorManager(buffer);
-var undo = new UndoManager();
+var fileSystem = new SystemFileSystem();
+var documentFactory = new DocumentFactory(fileSystem);
+var documents = new DocumentManager();
+
+EditorDocument initial;
+try { initial = documentFactory.Create(fileToOpen); }
+catch (Exception) { initial = documentFactory.Create(null); }  // arquivo ilegível: abre vazio
+documents.Add(initial);
 
 WindowManager windowManager = null!;
 InputHandler input = null!;
@@ -24,17 +30,14 @@ Action<string?, bool> onFileAction = (path, isOpening) => {
 };
 
 input = new InputHandler(
-    cursor, 
-    buffer, 
-    undo, 
+    documents,
     new NativeDialogService(),
-    new SystemFileSystem(),
+    fileSystem,
     new SystemClipboard(),
-    () => windowManager.IsDirty, 
     onFileAction,
     () => windowManager.OpenSearch()
 );
 
-windowManager = new WindowManager(buffer, cursor, input, fileToOpen);
+windowManager = new WindowManager(documents, documentFactory, input);
 
 windowManager.Run();

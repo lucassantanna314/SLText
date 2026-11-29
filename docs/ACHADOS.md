@@ -40,3 +40,16 @@ Achados dos testes de caracterizacao de Arquivos/Input/Servicos (comportamento a
 7. `IndentationProvider`: lookup de extensao e case-sensitive (`.HTML` cai na estrategia default).
 8. Clipboard (TextCopy estatico): em Linux headless depende de xclip/wl-copy; `HandleCopy` engole a excecao (`catch { }`). Os testes de copy/cut verificam apenas o efeito no buffer; o roundtrip real com clipboard nao foi testado (aguarda `IClipboard` da R1).
 9. `RunConfiguration` existe no Core (so POCO, testado); `RunService` (leitura de `launchSettings.json`) esta na View e fica para os testes da View.
+
+## R2
+
+Documentos e Undo por aba (`EditorDocument`, `DocumentManager`, `DocumentFactory`, `IActiveDocumentProvider`).
+
+1. P6 corrigido: cada `EditorDocument` tem seu proprio `UndoManager`. O teste de caracterizacao `UndoManager_IsSharedAcrossTabs_UndoAffectsWrongBuffer` (que fixava o bug) foi trocado por `CtrlZ_InOneTab_DoesNotUndoTheOtherTab` (undo/redo isolados por aba).
+2. Mudanca de comportamento (F1a #9): `DocumentManager.Close(i)` com `i < ActiveIndex` decrementa o indice ativo, entao a aba ativa continua a mesma (antes mudava de identidade).
+3. Mudanca de comportamento (F1a #10): `DocumentManager.Select` com 0 abas e no-op (antes lancava `ArgumentException`). `Active` lanca `InvalidOperationException` sem abas; use `ActiveOrNull`.
+4. Abrir arquivo sobre a unica aba vazia agora SUBSTITUI o documento (`DocumentManager.Replace`) em vez de recarregar o buffer na mesma aba; assim o historico de undo da aba vazia nao desfaz para dentro do arquivo carregado.
+5. Bug antigo desaparecido: `WindowManager._buffer/_cursor` apontavam para o buffer da PRIMEIRA aba (busca, `HandleRunTest`); agora seguem o documento ativo. `_isDirty` era global, nunca voltava a false e so afetava o titulo; agora e `EditorDocument.IsDirty` por aba (titulo atualizado por `DocumentDirtyChanged`).
+6. `OpenFileCommand`/`NewFileCommand` perderam os parametros mortos (buffer, cursor, dialogs, saveCommand, isDirtyCheck, undoManager) - F1c #1 parcialmente tratado; o fluxo "sujo -> perguntar" continua so em `WindowManager.CloseActiveTab` (V4).
+7. Pendente para a View (V1-V4): `EditorComponent`, `StatusBarComponent` e `MouseHandler` ainda recebem buffer/cursor trocaveis (`SetCurrentData`, `UpdateActiveBuffer`, `UpdateActiveCursor`); `SyncActiveTab` ainda os re-liga. A leitura do arquivo inicial saiu do `OnLoad` (o `DocumentFactory` ja carrega).
+8. Arquivo inicial ilegivel (excecao de leitura): `Program.cs` abre documento vazio sem caminho. Arquivo inexistente: documento vazio COM o caminho (como antes).

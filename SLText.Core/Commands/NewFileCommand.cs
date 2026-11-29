@@ -1,4 +1,3 @@
-using SLText.Core.Engine;
 using SLText.Core.Interfaces;
 
 namespace SLText.Core.Commands;
@@ -7,14 +6,7 @@ public class NewFileCommand : ICommand
 {
     private readonly Action<string?, bool> _onSuccess;
 
-    public NewFileCommand(
-        TextBuffer buffer, 
-        CursorManager cursor, 
-        IDialogService dialogService,
-        SaveFileCommand saveCommand,
-        Func<bool> isDirtyCheck,
-        Action<string?, bool> onSuccess,
-        UndoManager undoManager)
+    public NewFileCommand(Action<string?, bool> onSuccess)
     {
         _onSuccess = onSuccess;
     }

@@ -1,25 +1,26 @@
 using SLText.Core.Abstractions;
 using SLText.Core.Commands;
+using SLText.Core.Documents;
 using SLText.Core.Interfaces;
 
 namespace SLText.Core.Engine;
 
 public class InputHandler
 {
-    private CursorManager _cursor;
-    private TextBuffer _buffer;
-    private readonly UndoManager _undoManager;
+    private readonly IActiveDocumentProvider _documents;
+    private TextBuffer _buffer => _documents.Active.Buffer;
+    private CursorManager _cursor => _documents.Active.Cursor;
+    private UndoManager _undoManager => _documents.Active.Undo;
     
     private readonly Dictionary<(bool ctrl, bool shift, string key), Func<ICommand>> _undoableShortcuts = new();
     private readonly Dictionary<(bool ctrl, bool shift, string key), Func<ICommand>> _immediateShortcuts = new();
     
-    private SaveFileCommand _saveCommand;
     private string _lastDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private readonly IDialogService _dialogs;
     private TypingCommand? _currentTypingCommand;
+    private EditorDocument? _typingDocument;
     private readonly IFileSystem _fileSystem;
     private readonly IClipboard _clipboard;
-    private string? _currentFilePath;
     private readonly Action<string?, bool> _onFileAction;
 
     public event Action<float, float>? OnScrollRequested;
@@ -44,27 +45,19 @@ public class InputHandler
     };
     
     public InputHandler(
-        CursorManager cursor, 
-        TextBuffer buffer, 
-        UndoManager undoManager, 
+        IActiveDocumentProvider documents,
         IDialogService dialogs, 
         IFileSystem fileSystem,
         IClipboard clipboard,
-        Func<bool> getIsDirty, 
         Action<string?, bool> onFileAction,
         Action onSearchRequested)
     {
-        _cursor = cursor;
-        _buffer = buffer;
-        _undoManager = undoManager;
+        _documents = documents;
         _dialogs = dialogs;
         _fileSystem = fileSystem;
         _clipboard = clipboard;
         _onFileAction = onFileAction;
         
-        // Inicializa o SaveCommand com a aba atual
-        _saveCommand = new SaveFileCommand(dialogs, _fileSystem, _buffer, (path) => _onFileAction(path, false), () => _lastDirectory);
-
         // --- COMANDOS IMEDIATOS ---
         _immediateShortcuts.Add((true, false, "RightArrow"), () => new MoveWordRightCommand(_cursor, _buffer));
         _immediateShortcuts.Add((true, false, "LeftArrow"), () => new MoveWordLeftCommand(_cursor, _buffer));
@@ -74,20 +67,16 @@ public class InputHandler
         _immediateShortcuts.Add((true, false, "DownArrow"), () => new MoveFourLinesDownCommand(_cursor));
         _immediateShortcuts.Add((true, false, "L"), () => new SelectLineCommand(_cursor, _buffer));
         
-        _immediateShortcuts.Add((true, false, "S"), () => _saveCommand);
+        _immediateShortcuts.Add((true, false, "S"), CreateSaveCommand);
         
         _immediateShortcuts.Add((true, false, "O"), () => new OpenFileCommand(
             _dialogs, 
-            _buffer, 
             (path, isOpening) => _onFileAction(path, isOpening), 
-            () => _lastDirectory, 
-            _saveCommand, 
-            getIsDirty, 
-            _undoManager));
+            () => _lastDirectory));
         
         _immediateShortcuts.Add((true, true, "O"), () => new AnonymousCommand(() => OnOpenFolderRequested?.Invoke()));
         
-        _immediateShortcuts.Add((true, false, "N"), () => new NewFileCommand(_buffer, _cursor, dialogs, _saveCommand, getIsDirty, _onFileAction, _undoManager));
+        _immediateShortcuts.Add((true, false, "N"), () => new NewFileCommand(_onFileAction));
         _immediateShortcuts.Add((true, false, "F"), () => new SearchTriggerCommand(onSearchRequested));
         
         _immediateShortcuts.Add((true, true, "F"), () => new AnonymousCommand(() => OnFocusExplorerSearchRequested?.Invoke()));
@@ -120,7 +109,7 @@ public class InputHandler
         
         // --- COMANDOS COM HISTÓRICO ---
         _undoableShortcuts.Add((false, false, "Tab"), () => new InsertTabCommand(_buffer, _cursor));
-        _undoableShortcuts.Add((false, false, "Enter"), () => new EnterCommand(_buffer, _cursor, _currentFilePath));        
+        _undoableShortcuts.Add((false, false, "Enter"), () => new EnterCommand(_buffer, _cursor, _documents.Active.FilePath));        
         _undoableShortcuts.Add((false, false, "Backspace"), () => new BackspaceCommand(_buffer, _cursor));
         _undoableShortcuts.Add((false, false, "Delete"), () => new DeleteCommand(_buffer, _cursor));
         _undoableShortcuts.Add((true, false, "Backspace"), () => new DeleteWordLeftCommand(_cursor, _buffer));
@@ -140,7 +129,7 @@ public class InputHandler
         commands.Add(new EditorCommand("File", "Open File", () => _immediateShortcuts[(true, false, "O")]().Execute(),
             "Ctrl+O"));
         commands.Add(new EditorCommand("File", "Open Folder", () => OnOpenFolderRequested?.Invoke(), "Ctrl+Shift+O"));
-        commands.Add(new EditorCommand("File", "Save", () => _saveCommand.Execute(), "Ctrl+S"));
+        commands.Add(new EditorCommand("File", "Save", () => CreateSaveCommand().Execute(), "Ctrl+S"));
 
         // edit
         commands.Add(new EditorCommand("Edit", "Undo", () => _undoManager.Undo(), "Ctrl+Z"));
@@ -192,23 +181,16 @@ public class InputHandler
         return commands;
     }
 
-    public void UpdateActiveData(CursorManager newCursor, TextBuffer newBuffer)
-    {
-        FinalizeTypingState();
-        _cursor = newCursor;
-        _buffer = newBuffer;
-        
-        _saveCommand = new SaveFileCommand(_dialogs, _fileSystem, _buffer, (path) => _onFileAction(path, false), () => _lastDirectory);
-        if (_currentFilePath != null) _saveCommand.SetPath(_currentFilePath);
-    }
-    
     public void HandleTextInput(char c)
     {
+        // Digitação em andamento pertence a outra aba: fecha antes de continuar nesta.
+        if (_currentTypingCommand != null && _typingDocument != _documents.Active) FinalizeTypingState();
         if (_cursor.HasSelection) DeleteSelectedText();
     
         if (_currentTypingCommand == null)
         {
             _currentTypingCommand = new TypingCommand(_buffer, _cursor);
+            _typingDocument = _documents.Active;
         }
     
         _cursor.Insert(c);
@@ -325,10 +307,13 @@ public class InputHandler
         try { _clipboard.SetText(fullText); } catch { }
     }
     
-    public void UpdateCurrentPath(string path)
+    /// <summary>Salvar sempre age sobre o documento ativo (e seu caminho atual).</summary>
+    private SaveFileCommand CreateSaveCommand()
     {
-        _currentFilePath = path;
-        _saveCommand.SetPath(path);
+        var doc = _documents.Active;
+        var save = new SaveFileCommand(_dialogs, _fileSystem, doc.Buffer, path => _onFileAction(path, false), () => _lastDirectory);
+        if (doc.FilePath != null) save.SetPath(doc.FilePath);
+        return save;
     }
     
     public string GetLastDirectory()
@@ -373,8 +358,9 @@ public class InputHandler
         if (_currentTypingCommand != null)
         {
             _currentTypingCommand.FinalizeCommand();
-            _undoManager.AddExternalCommand(_currentTypingCommand); 
+            _typingDocument!.Undo.AddExternalCommand(_currentTypingCommand); 
             _currentTypingCommand = null;
+            _typingDocument = null;
         }
     }
     

@@ -110,11 +110,9 @@ public sealed class FileCommandsTests
         Assert.Equal("z", _fs.ReadAllText(path));
     }
 
-    private OpenFileCommand NewOpen(FakeDialogService dialog, List<(string?, bool)> calls, Func<bool>? dirty = null)
+    private OpenFileCommand NewOpen(FakeDialogService dialog, List<(string?, bool)> calls)
     {
-        var buffer = TextBufferBuilder.Empty();
-        var save = new SaveFileCommand(dialog, _fs, buffer, _ => { }, () => "/");
-        return new OpenFileCommand(dialog, buffer, (p, o) => calls.Add((p, o)), () => "/last", save, dirty ?? (() => false), new UndoManager());
+        return new OpenFileCommand(dialog, (p, o) => calls.Add((p, o)), () => "/last");
     }
 
     [Fact]
@@ -140,10 +138,10 @@ public sealed class FileCommandsTests
     [Fact]
     public void Open_WhenDirty_DoesNotAskToSave_FlowIsOutsideCommand()
     {
-        // Achado: o fluxo "sujo -> perguntar" NAO esta no comando; o isDirtyCheck e ignorado.
+        // Achado: o fluxo "sujo -> perguntar" NAO esta no comando (R2 removeu os parametros mortos).
         var dialog = new FakeDialogService().EnqueueOpenFile("/tmp/y.txt");
         var calls = new List<(string?, bool)>();
-        NewOpen(dialog, calls, () => true).Execute();
+        NewOpen(dialog, calls).Execute();
 
         Assert.Empty(dialog.AskToSaveCalls);
         Assert.Single(calls);
@@ -155,9 +153,7 @@ public sealed class FileCommandsTests
         var dialog = new FakeDialogService();
         var calls = new List<(string?, bool)>();
         var buffer = TextBufferBuilder.With("sujo");
-        var cmd = new NewFileCommand(buffer, new CursorManager(buffer), dialog,
-            new SaveFileCommand(dialog, _fs, buffer, _ => { }, () => "/"), () => true,
-            (p, o) => calls.Add((p, o)), new UndoManager());
+        var cmd = new NewFileCommand((p, o) => calls.Add((p, o)));
         cmd.Execute();
         cmd.Undo();
 

@@ -1,3 +1,4 @@
+using SLText.Core.Documents;
 using SLText.Core.Engine;
 using SLText.Core.Interfaces;
 using SLText.Testing.Builders;
@@ -14,9 +15,10 @@ public sealed class InputHandlerTests
 
     private sealed class Harness
     {
-        public TextBuffer Buffer = null!;
-        public CursorManager Cursor = null!;
-        public UndoManager Undo = new();
+        public DocumentManager Docs = new();
+        public TextBuffer Buffer => Docs.Active.Buffer;
+        public CursorManager Cursor => Docs.Active.Cursor;
+        public UndoManager Undo => Docs.Active.Undo;
         public FakeDialogService Dialog = new();
         public FakeFileSystem Fs = new FakeFileSystem().AddDirectory(_dir);
         public FakeClipboard Clip = new();
@@ -26,13 +28,11 @@ public sealed class InputHandlerTests
         public List<string> Events = new();
         public List<float> Zooms = new();
         public List<(float X, float Y)> Scrolls = new();
-        public bool Dirty = false;
 
         public Harness(string text)
         {
-            Buffer = TextBufferBuilder.With(text);
-            Cursor = new CursorManager(Buffer);
-            Input = new InputHandler(Cursor, Buffer, Undo, Dialog, Fs, Clip, () => Dirty,
+            Docs.Add(new EditorDocument(TextBufferBuilder.With(text)));
+            Input = new InputHandler(Docs, Dialog, Fs, Clip,
                 (p, o) => FileActions.Add((p, o)), () => SearchCalls++);
             Input.OnTabCloseRequested += () => Events.Add("close");
             Input.OnNextTabRequested += () => Events.Add("next");
@@ -454,11 +454,11 @@ public sealed class InputHandlerTests
     }
 
     [Fact]
-    public void CtrlS_AfterUpdateCurrentPath_SavesWithoutDialog()
+    public void CtrlS_WithDocumentPath_SavesWithoutDialog()
     {
         var path = _dir + "/t.txt";
         var h = new Harness("x");
-        h.Input.UpdateCurrentPath(path);
+        h.Docs.Active.FilePath = path;
         h.Key("S", ctrl: true);
 
         Assert.Empty(h.Dialog.SaveFileCalls);
@@ -592,34 +592,78 @@ public sealed class InputHandlerTests
         Assert.Equal(16f, z.FontSize);
     }
 
-    // ---------- UpdateActiveData / paleta ----------
+    // ---------- troca de aba / paleta ----------
 
     [Fact]
-    public void UpdateActiveData_FinalizesTypingAndSwitchesTarget()
+    public void SwitchingDocument_FinalizesTypingIntoOldDocumentUndo_AndTargetsNewOne()
     {
         var h = new Harness("");
+        var first = h.Docs.Active;
         h.Type("a");
-        var b2 = TextBufferBuilder.With("zz");
-        var c2 = new CursorManager(b2);
-        h.Input.UpdateActiveData(c2, b2);
-        Assert.Equal(1, h.Undo.HistoryCount);
+        var second = new EditorDocument(TextBufferBuilder.With("zz"));
+        h.Docs.Add(second);
+        h.Input.FinalizeTypingState();
+        Assert.Equal(1, first.Undo.HistoryCount);
+        Assert.Equal(0, second.Undo.HistoryCount);
 
         h.Key("Delete");
-        Assert.Equal("z", b2.GetAllText());
-        Assert.Equal("a", h.Text);
+        Assert.Equal("z", second.Buffer.GetAllText());
+        Assert.Equal("a", first.Buffer.GetAllText());
     }
 
     [Fact]
-    public void UndoManager_IsSharedAcrossTabs_UndoAffectsWrongBuffer()
+    public void TypingAfterSwitch_WithoutExplicitFinalize_StillCommitsToOldDocument()
     {
-        // Achado P6 confirmado: ctrl+Z apos trocar de aba desfaz comando da aba anterior (mesmo UndoManager).
+        var h = new Harness("");
+        var first = h.Docs.Active;
+        h.Type("a");
+        h.Docs.Add(new EditorDocument());
+        h.Type("b");
+        Assert.Equal(1, first.Undo.HistoryCount);
+        Assert.Equal("a", first.Buffer.GetAllText());
+        Assert.Equal("b", h.Buffer.GetAllText());
+    }
+
+    [Fact]
+    public void CtrlZ_InOneTab_DoesNotUndoTheOtherTab()
+    {
+        // P6 corrigido: cada aba tem o seu UndoManager (substitui o teste de caracterização
+        // UndoManager_IsSharedAcrossTabs_UndoAffectsWrongBuffer, que fixava o bug).
         var h = new Harness("abc");
-        h.Key("Delete"); // aba 1: "bc"
-        var b2 = TextBufferBuilder.With("zz");
-        h.Input.UpdateActiveData(new CursorManager(b2), b2);
+        var tab1 = h.Docs.Active;
+        h.Key("Delete");                       // aba 1: "bc"
+        var tab2 = new EditorDocument(TextBufferBuilder.With("zz"));
+        h.Docs.Add(tab2);
+
+        h.Key("Z", ctrl: true);                // aba 2 não tem histórico: nada acontece
+        Assert.Equal("zz", tab2.Buffer.GetAllText());
+        Assert.Equal("bc", tab1.Buffer.GetAllText());
+
+        h.Key("Delete");                       // aba 2: "z"
+        h.Docs.Select(0);
+        h.Key("Z", ctrl: true);                // desfaz só a aba 1
+        Assert.Equal("abc", tab1.Buffer.GetAllText());
+        Assert.Equal("z", tab2.Buffer.GetAllText());
+
+        h.Docs.Select(1);
         h.Key("Z", ctrl: true);
-        Assert.Equal("abc", h.Text);       // aba 1 foi desfeita...
-        Assert.Equal("zz", b2.GetAllText()); // ...mesmo estando na aba 2
+        Assert.Equal("zz", tab2.Buffer.GetAllText());
+        h.Key("Y", ctrl: true);                // redo também é por aba
+        Assert.Equal("z", tab2.Buffer.GetAllText());
+        Assert.Equal("abc", tab1.Buffer.GetAllText());
+    }
+
+    [Fact]
+    public void EnterCommand_UsesActiveDocumentPath()
+    {
+        var h = new Harness("");
+        h.Docs.Active.FilePath = "/p/a.cs";
+        h.Type("if (x)");
+        h.Key("Enter");
+        h.Docs.Add(new EditorDocument(filePath: "/p/b.txt"));
+        h.Type("  y");
+        h.Key("Enter");
+        Assert.Equal("  y\n  ", h.Text);  // .txt: sem estratégia de chaves, mantém a indentação
     }
 
     [Fact]

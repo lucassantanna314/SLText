@@ -1,6 +1,7 @@
 using Silk.NET.Input;
 using Silk.NET.Windowing;
 using SkiaSharp;
+using SLText.Core.Documents;
 using SLText.Core.Engine;
 using SLText.View.Components;
 using System.Runtime.InteropServices;
@@ -28,11 +29,12 @@ public class WindowManager : IDisposable
 
     private InputHandler _inputHandler;
 
-    private TextBuffer _buffer;
-    private CursorManager _cursor;
+    private readonly DocumentManager _documents;
+    private readonly DocumentFactory _documentFactory;
+    private TextBuffer _buffer => _documents.Active.Buffer;
+    private CursorManager _cursor => _documents.Active.Cursor;
     private string? _currentFilePath;
-    private bool _isDirty;
-    public bool IsDirty => _isDirty;
+    public bool IsDirty => _documents.ActiveOrNull?.IsDirty ?? false;
     private bool _isMouseDown;
     private Action? _pendingAction;
 
@@ -50,7 +52,6 @@ public class WindowManager : IDisposable
     private ModalComponent _modal = new();
     private SearchComponent _search = new();
 
-    private TabManager _tabManager = new();
     private TabComponent _tabComponent;
     private bool _isResizingExplorer = false;
     private FileExplorerComponent _explorer = new();
@@ -75,7 +76,7 @@ public class WindowManager : IDisposable
         _terminal.ApplyTheme(theme);
     }
 
-    public WindowManager(TextBuffer buffer, CursorManager cursor, InputHandler input, string? initialFilePath = null)
+    public WindowManager(DocumentManager documents, DocumentFactory documentFactory, InputHandler input)
     {
         var options = WindowOptions.Default;
         options.Size = new Silk.NET.Maths.Vector2D<int>(800, 600);
@@ -84,23 +85,22 @@ public class WindowManager : IDisposable
         _window.Closing += OnWindowClosing;
 
 
-        _buffer = buffer;
-        _cursor = cursor;
+        _documents = documents;
+        _documentFactory = documentFactory;
         _inputHandler = input;
 
         // 2. componentes visuais
-        _editor = new EditorComponent(buffer, cursor);
+        var initial = _documents.Active;
+        _editor = new EditorComponent(initial.Buffer, initial.Cursor);
         _inputHandler.AddEditorShortcuts(_editor);
 
-        _statusBar = new StatusBarComponent(cursor, buffer, _editor);
+        _statusBar = new StatusBarComponent(initial.Cursor, initial.Buffer, _editor);
 
-        _tabManager = new TabManager();
-        _tabComponent = new TabComponent(_tabManager);
-        _tabManager.AddTab(buffer, cursor, initialFilePath);
-        _editor = new EditorComponent(_tabManager.ActiveTab!.Buffer, _tabManager.ActiveTab.Cursor);
+        _tabComponent = new TabComponent(_documents);
         _terminal = new TerminalComponent();
 
-        _currentFilePath = initialFilePath;
+        _currentFilePath = initial.FilePath;
+        _documents.DocumentDirtyChanged += _ => UpdateTitle();
 
         _window.Load += OnLoad;
         _window.Render += OnRender;
@@ -116,13 +116,13 @@ public class WindowManager : IDisposable
 
         _inputHandler.OnNextTabRequested += () =>
         {
-            _tabManager.NextTab();
+            _documents.Next();
             SyncActiveTab(false);
         };
 
         _inputHandler.OnPreviousTabRequested += () =>
         {
-            _tabManager.PreviousTab();
+            _documents.Previous();
             SyncActiveTab(false);
         };
 
@@ -294,7 +294,7 @@ public class WindowManager : IDisposable
                     return;
                 }
 
-                var activeTab = _tabManager.ActiveTab;
+                var activeTab = _documents.ActiveOrNull;
                 if (activeTab == null) return;
 
                 if (_search.IsVisible)
@@ -404,18 +404,18 @@ public class WindowManager : IDisposable
 
                     if (relativeX > 100)
                     {
-                        _tabManager.SelectTab(clickedIndex);
+                        _documents.Select(clickedIndex);
                         CloseActiveTab();
                         return;
                     }
 
-                    if (_tabManager.ActiveTab != null)
+                    if (_documents.ActiveOrNull != null)
                     {
-                        _tabManager.ActiveTab.SavedScrollX = _editor.ScrollX;
-                        _tabManager.ActiveTab.SavedScrollY = _editor.ScrollY;
+                        _documents.Active.SavedScrollX = _editor.ScrollX;
+                        _documents.Active.SavedScrollY = _editor.ScrollY;
                     }
 
-                    _tabManager.SelectTab(clickedIndex);
+                    _documents.Select(clickedIndex);
                     SyncActiveTab(false);
                     return;
                 }
@@ -577,28 +577,11 @@ public class WindowManager : IDisposable
             }
         }
 
-        if (!string.IsNullOrEmpty(_currentFilePath) && File.Exists(_currentFilePath))
-        {
-            try
-            {
-                string content = File.ReadAllText(_currentFilePath).Replace("\t", "    ");
-                _buffer.LoadText(content);
-                _cursor.SetPosition(0, 0);
-                _inputHandler.ResetTypingState();
-                _statusBar.LanguageName = _editor.UpdateSyntax(_currentFilePath);
-                UpdateTitle();
-            }
-            catch (Exception ex)
-            {
-                _currentFilePath = null;
-                _cursor.SetPosition(0, 0);
-            }
-        }
-        else
-        {
-            _cursor.SetPosition(0, 0);
-            UpdateTitle();
-        }
+        // O conteúdo inicial já foi carregado pelo DocumentFactory.
+        _cursor.SetPosition(0, 0);
+        _inputHandler.ResetTypingState();
+        _statusBar.LanguageName = _editor.UpdateSyntax(_currentFilePath);
+        UpdateTitle();
 
         ApplyTheme(EditorTheme.Dark);
     }
@@ -651,7 +634,7 @@ public class WindowManager : IDisposable
 
     private void UpdateTitle()
     {
-        var active = _tabManager.ActiveTab;
+        var active = _documents.ActiveOrNull;
         if (active == null) return;
 
         string fileName = string.IsNullOrEmpty(active.FilePath)
@@ -824,8 +807,7 @@ public class WindowManager : IDisposable
             if (!string.IsNullOrEmpty(text))
             {
                 _inputHandler.HandlePaste(text);
-                _isDirty = true;
-                UpdateTitle();
+                _documents.Active.IsDirty = true;
             }
             return;
         }
@@ -834,11 +816,8 @@ public class WindowManager : IDisposable
 
         _editor.RequestScrollToCursor();
 
-        if (!IsNavigationOnly(key) && !ctrl && !_isDirty)
-        {
-            _isDirty = true;
-            UpdateTitle();
-        }
+        if (!IsNavigationOnly(key) && !ctrl && _documents.ActiveOrNull is { } doc)
+            doc.IsDirty = true;
     }
 
     private bool IsNavigationOnly(Key key) =>
@@ -862,9 +841,9 @@ public class WindowManager : IDisposable
         _tabComponent.Bounds = new SKRect(explorerWidth, 0, width, tabHeight);
         _tabComponent.Render(canvas);
 
-        if (_tabManager.ActiveTab != null)
+        if (_documents.ActiveOrNull != null)
         {
-            var active = _tabManager.ActiveTab;
+            var active = _documents.Active;
 
             if (_currentFilePath != active.FilePath)
             {
@@ -912,7 +891,7 @@ public class WindowManager : IDisposable
 
     public void OnSaveSuccess(string? path)
     {
-        var active = _tabManager.ActiveTab;
+        var active = _documents.ActiveOrNull;
         if (active == null || path == null) return;
 
         active.FilePath = path;
@@ -927,35 +906,22 @@ public class WindowManager : IDisposable
     {
         if (string.IsNullOrEmpty(path))
         {
-            var newBuf = new TextBuffer();
-            var newCur = new CursorManager(newBuf);
-            _tabManager.AddTab(newBuf, newCur, null);
+            _documents.Add(_documentFactory.Create());
         }
         else
         {
-            var existingTab = _tabManager.Tabs.FirstOrDefault(t => t.FilePath == path);
-            if (existingTab != null)
+            var existing = _documents.FindByPath(path);
+            if (existing != null)
             {
-                _tabManager.SelectTab(_tabManager.Tabs.IndexOf(existingTab));
+                _documents.Select(_documents.IndexOf(existing));
             }
             else
             {
-                if (_tabManager.Tabs.Count == 1 && string.IsNullOrEmpty(_tabManager.Tabs[0].FilePath))
-                {
-                    var tab = _tabManager.Tabs[0];
-                    string content = File.ReadAllText(path).Replace("\t", "    ");
-                    tab.Buffer.LoadText(content);
-                    tab.FilePath = path;
-                    tab.IsDirty = false;
-                }
+                var doc = _documentFactory.Create(path);
+                if (_documents.Documents.Count == 1 && string.IsNullOrEmpty(_documents.Documents[0].FilePath))
+                    _documents.Replace(0, doc);
                 else
-                {
-                    var newBuffer = new TextBuffer();
-                    var newCursor = new CursorManager(newBuffer);
-                    string content = File.ReadAllText(path).Replace("\t", "    ");
-                    newBuffer.LoadText(content);
-                    _tabManager.AddTab(newBuffer, newCursor, path);
-                }
+                    _documents.Add(doc);
             }
 
             if (!_explorer.HasRoot)
@@ -972,19 +938,18 @@ public class WindowManager : IDisposable
 
     private void SyncActiveTab(bool resetCursor)
     {
-        var active = _tabManager.ActiveTab!;
+        var active = _documents.Active;
+        _inputHandler.FinalizeTypingState();
         _currentFilePath = active.FilePath;
         _explorer.SetSelectedFile(active.FilePath);
 
         _editor.SetCurrentData(active.Buffer, active.Cursor);
-        _inputHandler.UpdateActiveData(active.Cursor, active.Buffer);
         _mouseHandler.UpdateActiveCursor(active.Cursor);
         _statusBar.UpdateActiveBuffer(active.Buffer, active.Cursor);
 
         _statusBar.LanguageName = _editor.UpdateSyntax(_currentFilePath);
         _statusBar.FileInfo = active.Title;
 
-        _inputHandler.UpdateCurrentPath(_currentFilePath);
         if (resetCursor) active.Cursor.SetPosition(0, 0);
 
         _tabComponent.EnsureActiveTabVisible();
@@ -1077,7 +1042,7 @@ public class WindowManager : IDisposable
 
     public void CloseActiveTab()
     {
-        var active = _tabManager.ActiveTab;
+        var active = _documents.ActiveOrNull;
         if (active == null) return;
 
         if (active.IsDirty)
@@ -1107,12 +1072,12 @@ public class WindowManager : IDisposable
 
     private void FinishClosingTab()
     {
-        int index = _tabManager.ActiveTabIndex;
+        int index = _documents.ActiveIndex;
         if (index == -1) return;
 
-        _tabManager.CloseTab(index);
+        _documents.Close(index);
 
-        if (_tabManager.Tabs.Count == 0)
+        if (_documents.Documents.Count == 0)
         {
             SetCurrentFile(null);
         }
