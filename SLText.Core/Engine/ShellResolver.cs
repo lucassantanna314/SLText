@@ -6,7 +6,8 @@ namespace SLText.Core.Engine;
 /// </param>
 public sealed record ShellInfo(string FileName, string Arguments, bool NeedsStartupFilter);
 
-/// <summary>Escolhe o shell do terminal: PowerShell no Windows; no Linux/macOS o `$SHELL`, com /bin/bash de reserva.</summary>
+/// <summary>Escolhe o shell do terminal: PowerShell no Windows; no Linux/macOS o `$SHELL`, com /bin/bash de reserva,
+/// iniciado via `setsid` quando disponível.</summary>
 public static class ShellResolver
 {
     public const string FallbackShell = "/bin/bash";
@@ -20,8 +21,16 @@ public static class ShellResolver
             ? fromEnv
             : FallbackShell;
 
-        return new ShellInfo(shell, "-i", IsBashLike(shell));
+        // Sem terminal de controle: um `bash -i` que herda o terminal de quem abriu o app (ex.: `dotnet run` no
+        // terminal do VS Code) assume o primeiro plano dele e o app recebe SIGTTIN/SIGTTOU e fica parado.
+        // `setsid` (util-linux) cria uma sessão nova e dá exec direto, então o pid do shell não muda.
+        var setsid = SetsidPaths.FirstOrDefault(fileExists);
+        return setsid != null
+            ? new ShellInfo(setsid, $"\"{shell}\" -i", IsBashLike(shell))
+            : new ShellInfo(shell, "-i", IsBashLike(shell));
     }
+
+    private static readonly string[] SetsidPaths = { "/usr/bin/setsid", "/bin/setsid" };
 
     private static bool IsBashLike(string path)
     {
