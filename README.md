@@ -5,6 +5,11 @@ utilizando a biblioteca SkiaSharp para renderização acelerada por GPU.
 O projeto foca em oferecer uma experiência de digitação fluida e 
 uma interface minimalista para desenvolvedores.
 
+> **Leve por design:** o SLText não embute compilador nem language server (Roslyn/LSP).
+> Isso mantém o consumo de memória baixo, sem crescimento a cada compilação. Para compilar,
+> use o terminal integrado (`dotnet build`). A versão antiga com IntelliSense/Roslyn continua
+> disponível no histórico do Git pela tag `com-compilador`.
+
 🛠️ Instalação
 Linux (Debian/Ubuntu)
 
@@ -16,6 +21,18 @@ O pacote .deb agora gerencia todas as dependências automaticamente.
     Bash
 
     sudo apt install ./SLText_0.x_Linux_x64.deb
+
+Linux (Fedora)
+
+    Baixe o pacote .rpm mais recente em Releases.
+
+    Instale usando o comando:
+    Bash
+
+    sudo dnf install ./SLText_0.x_Fedora_x64.rpm
+
+Os pacotes .deb e .rpm são gerados automaticamente pelo GitHub Actions a cada push na main.
+Testado em Fedora com sessão Wayland.
 
 Windows
 
@@ -50,6 +67,9 @@ O SLText não é apenas um visualizador de texto; ele inclui inteligência para 
         Aspas simples '' e duplas "".
 
     Gutter de Linhas: Barra lateral com numeração de linhas para fácil navegação pelo arquivo.
+
+    Abas, Explorador de Arquivos e Terminal Integrado: múltiplas abas, barra lateral de arquivos
+    e terminal embutido para rodar comandos como `dotnet build` sem sair do editor.
 
 
 📚 Linguagens Suportadas
@@ -169,3 +189,18 @@ Bash
 
 sudo apt update
 sudo apt install libglfw3-dev libgles2 libx11-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev xclip xsel
+
+No Fedora:
+
+Bash
+
+sudo dnf install glfw mesa-libGL mesa-libGLES libX11 libXcursor libXi libXinerama libXrandr fontconfig xclip xsel
+
+Para compilar o projeto é necessário o .NET 10 SDK:
+
+Bash
+
+dotnet run --project SLText.View
+
+Em Wayland o contexto OpenGL é criado via EGL; o SLText já resolve as funções GL pelo GLFW,
+então não é necessário forçar uma sessão X11.
