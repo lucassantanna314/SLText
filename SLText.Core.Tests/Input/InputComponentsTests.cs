@@ -299,13 +299,16 @@ public class ClipboardOperationsTests
     }
 
     [Fact]
-    public void Paste_ReplacesSelection_AsSeparateUndoSteps()
+    public void Paste_ReplacesSelection_AsSingleUndoStep()
     {
         var (docs, _, ops) = Make("abcdef");
         docs.Active.Cursor.SetSelection(0, 1, 0, 3);
         ops.Paste("XY");
         Assert.Equal("aXYdef", docs.Active.Buffer.GetAllText());
-        Assert.Equal(2, docs.Active.Undo.HistoryCount);
+        Assert.Equal(1, docs.Active.Undo.HistoryCount);
+        docs.Active.Undo.Undo();
+        Assert.Equal("abcdef", docs.Active.Buffer.GetAllText());
+        Assert.True(docs.Active.Cursor.HasSelection);
     }
 
     [Fact]

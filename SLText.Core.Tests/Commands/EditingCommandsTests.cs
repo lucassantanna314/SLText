@@ -170,14 +170,12 @@ public class DeleteWordLeftCommandTests
     }
 
     [Fact]
-    public void StartOfLine_JoinsWithPrevious_CursorEndsAtEndOfJoinedLine_Bug()
+    public void StartOfLine_JoinsWithPrevious_CursorEndsAtJoinPoint()
     {
-        // BUG (ACHADOS F1b): o comprimento é lido DEPOIS do Backspace, então o cursor vai para o fim
-        // da linha unida (col 4) e não para o ponto da junção (col 2, como faz o BackspaceCommand).
         var (b, c) = Setup("ab\ncd", 1, 0);
         new DeleteWordLeftCommand(c, b).Execute();
         Assert.Equal("abcd", Text(b));
-        Assert.Equal((0, 4), (c.Line, c.Column));
+        Assert.Equal((0, 2), (c.Line, c.Column));
     }
 
     [Fact]
@@ -260,7 +258,7 @@ public class DeleteSelectionCommandTests
     }
 
     [Fact]
-    public void Undo_RestoresTextAndCursor_NotSelection()
+    public void Undo_RestoresTextCursorAndSelection()
     {
         var (b, c) = Setup("abcdef");
         Select(c, 0, 1, 0, 4);
@@ -269,7 +267,8 @@ public class DeleteSelectionCommandTests
         cmd.Undo();
         Assert.Equal("abcdef", Text(b));
         Assert.Equal((0, 4), (c.Line, c.Column));
-        Assert.False(c.HasSelection); // caracterização: seleção não é restaurada
+        Assert.True(c.HasSelection);
+        Assert.Equal((0, 1, 0, 4), c.GetSelectionRange());
     }
 }
 
@@ -331,15 +330,15 @@ public class DeleteLineCommandTests
     }
 
     [Fact]
-    public void Undo_OnSingleLineBuffer_AddsExtraLine_Bug()
+    public void Undo_OnSingleLineBuffer_RestoresSingleLine()
     {
-        // BUG (ACHADOS F1b): RemoveLine só limpa quando há 1 linha, mas Undo faz InsertLine => 2 linhas.
         var (b, c) = Setup("abc");
         var cmd = new DeleteLineCommand(b, c);
         cmd.Execute();
+        Assert.Equal("", Text(b));
         cmd.Undo();
-        Assert.Equal("abc\n", Text(b));
-        Assert.Equal(2, b.LineCount);
+        Assert.Equal("abc", Text(b));
+        Assert.Equal(1, b.LineCount);
     }
 }
 

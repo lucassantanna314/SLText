@@ -13,7 +13,8 @@ public class IndentationTests
     [InlineData(".txt", typeof(CurlyBraceStrategy))]
     [InlineData("", typeof(CurlyBraceStrategy))]
     [InlineData(null, typeof(CurlyBraceStrategy))]
-    [InlineData(".HTML", typeof(CurlyBraceStrategy))] // case-sensitive: cai no default
+    [InlineData(".HTML", typeof(HtmlIndentationStrategy))]
+    [InlineData(".Xml", typeof(HtmlIndentationStrategy))]
     public void Provider_PicksStrategyByExtension(string? ext, Type expected) =>
         Assert.IsType(expected, IndentationProvider.GetStrategy(ext));
 

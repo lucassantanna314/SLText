@@ -128,13 +128,32 @@ public class InsertTabCommandTests
     }
 
     [Fact]
-    public void SingleLetterWord_a_ExpandsAnchorSnippet()
+    public void SingleLetterWord_a_ExpandsAnchorSnippet_InHtmlFile()
     {
-        // caracterização: "a" é um snippet HTML, então Tab após um "a" isolado o expande.
         var (b, c) = Setup("a", 0, 1);
-        new InsertTabCommand(b, c).Execute();
+        new InsertTabCommand(b, c, "x.HTML").Execute();
         Assert.Equal("<a href=\"#\"></a>", Text(b));
         Assert.Equal(12, c.Column);
+    }
+
+    [Theory]
+    [InlineData("x.cs")]
+    [InlineData("x.txt")]
+    [InlineData(null)]
+    public void SingleLetterWord_a_DoesNotExpandHtmlSnippet_OutsideHtmlFiles(string? path)
+    {
+        var (b, c) = Setup("a", 0, 1);
+        new InsertTabCommand(b, c, path).Execute();
+        Assert.Equal("a    ", Text(b));
+    }
+
+    [Theory]
+    [InlineData("x.htm")] [InlineData("x.razor")] [InlineData("x.cshtml")]
+    public void HtmlSnippet_ExpandsInMarkupExtensions(string path)
+    {
+        var (b, c) = Setup("div", 0, 3);
+        new InsertTabCommand(b, c, path).Execute();
+        Assert.Equal("<div></div>", Text(b));
     }
 
     [Fact]
@@ -176,7 +195,7 @@ public class InsertTabCommandTests
     public void Snippet_div_PlacesCursorInsideTag()
     {
         var (b, c) = Setup("div", 0, 3);
-        new InsertTabCommand(b, c).Execute();
+        new InsertTabCommand(b, c, "x.html").Execute();
         Assert.Equal("<div></div>", Text(b));
         Assert.Equal(5, c.Column);
     }
@@ -193,7 +212,7 @@ public class InsertTabCommandTests
     public void MultilineSnippet_ul_Inserted()
     {
         var (b, c) = Setup("ul", 0, 2);
-        new InsertTabCommand(b, c).Execute();
+        new InsertTabCommand(b, c, "x.html").Execute();
         Assert.Equal("<ul>\n    <li></li>\n</ul>", Text(b));
         Assert.Equal((1, 8), (c.Line, c.Column));
     }
@@ -202,7 +221,7 @@ public class InsertTabCommandTests
     public void MultilineSnippet_html5_Inserted()
     {
         var (b, c) = Setup("html5", 0, 5);
-        new InsertTabCommand(b, c).Execute();
+        new InsertTabCommand(b, c, "x.html").Execute();
         Assert.Equal(9, b.LineCount);
         Assert.Equal("<!DOCTYPE html>", b.GetLine(0));
         Assert.Equal("    <title></title>", b.GetLine(3));
@@ -224,7 +243,7 @@ public class InsertTabCommandTests
     public void Undo_Restores_Snippet()
     {
         var (b, c) = Setup("ul", 0, 2);
-        var cmd = new InsertTabCommand(b, c);
+        var cmd = new InsertTabCommand(b, c, "x.html");
         cmd.Execute();
         cmd.Undo();
         Assert.Equal("ul", Text(b));
@@ -282,13 +301,29 @@ public class PasteCommandTests
     }
 
     [Fact]
-    public void Paste_DoesNotReplaceSelection()
+    public void Paste_ReplacesSelection_UndoRestoresTextAndSelection()
     {
-        // caracterização: o comando ignora a seleção (quem chama deve apagá-la antes).
         var (b, c) = Setup("abcd");
         Select(c, 0, 1, 0, 3);
+        var cmd = new PasteCommand(b, c, "X");
+        cmd.Execute();
+        Assert.Equal("aXd", Text(b));
+        Assert.False(c.HasSelection);
+        Assert.Equal((0, 2), (c.Line, c.Column));
+        cmd.Undo();
+        Assert.Equal("abcd", Text(b));
+        Assert.Equal((0, 1, 0, 3), c.GetSelectionRange());
+        cmd.Execute();
+        Assert.Equal("aXd", Text(b));
+    }
+
+    [Fact]
+    public void Paste_ReplacesBackwardSelection()
+    {
+        var (b, c) = Setup("abcd");
+        Select(c, 0, 3, 0, 1);
         new PasteCommand(b, c, "X").Execute();
-        Assert.Equal("abcXd", Text(b));
+        Assert.Equal("aXd", Text(b));
     }
 
     [Fact]

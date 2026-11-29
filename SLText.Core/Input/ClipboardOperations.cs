@@ -56,7 +56,6 @@ public sealed class ClipboardOperations
     {
         _typing.Finish();
         var doc = _documents.Active;
-        if (doc.Cursor.HasSelection) SelectionEditor.DeleteSelected(doc);
         doc.Undo.ExecuteCommand(new PasteCommand(doc.Buffer, doc.Cursor, text));
     }
 

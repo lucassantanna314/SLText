@@ -185,3 +185,23 @@ Testes de input, controllers e composicao da View (`SLText.View.Tests/{Input,Lay
 7. **Nao existe "Salvar como"**: so Ctrl+S; documento com caminho sempre sobrescreve, sem comando para escolher outro caminho. Falha de escrita (`WriteFailure`, pasta inexistente) e engolida com `Console.WriteLine` e o documento fica sujo sem avisar o usuario.
 8. **Infra de teste**: cada `TerminalComponent` deixa 2 leitores bloqueados no thread pool (`FakeShellProcess` so libera no `Kill`); com ~300 testes isso esgotava o pool e a suite travava/derrubava o testhost. Resolvido com `Composition/TestCleanup.cs` (atributo de assembly que chama `ShutdownAllTerminals` apos cada teste via `TestApp.Created`). `TerminalService.ReadStream` com `Read` bloqueante sem cancelamento e a causa-raiz.
 9. Seams faltantes (so relato): `EditorApp` nao expoe o `SearchComponent`, o `ExplorerInputTarget`/`MouseHandler` nem o `FrameRenderer`/`DocumentViewSync`; `EditorInputTarget` cola via `TextCopy.ClipboardService` estatico (Ctrl+V nao testado de ponta a ponta); `PlatformServices.HostFactory` nao e usado por `TestApp` (o `WindowHost` real e construido, sem abrir janela).
+
+
+## Correções (Core)
+
+Itens corrigidos em `SLText.Core` (testes `*_Bug` trocados por testes do comportamento correto):
+
+- F1b #3: `DeleteLineCommand.Undo` com buffer de 1 linha restaura a linha única (não deixa 2 linhas).
+- F1a #3, #4: `TextBuffer.Delete` ignora linha inválida; `RemoveRange` clampa linhas/colunas e normaliza intervalo invertido (sem lançar).
+- F1b #1, #2: `MoveWordLeft` considera o caractere à esquerda; `DeleteWordLeft` no início da linha deixa o cursor no ponto da junção.
+- F1c #4: auto-pairing pula o fechamento já presente (`(`+`)` -> `()`) e não pareia aspas após caractere de palavra (`don'`).
+- T3 #3: "Undo"/"Redo" da paleta finalizam a digitação pendente (como Ctrl+Z/Ctrl+Y). O teste da View `Palette_Undo_AfterTyping_DoesNothing_Bug` ainda fixa o comportamento antigo e deve ser atualizado (fora do escopo do Core).
+- F1b #5: `PasteCommand` substitui a seleção ativa (um único passo de undo; Undo restaura texto e seleção); `ClipboardOperations.Paste` não apaga mais a seleção antes.
+- F1b #4, #5: `SelectLineCommand.Undo` restaura a coluna do anchor; `DeleteSelectionCommand.Undo` e `MoveLineCommand.Undo` restauram a seleção. Continuam com `Undo` vazio/parcial: `MoveWord`, `MoveLines` (4 linhas), `ResetZoom`, `Anonymous`, `SearchTrigger` (não alteram texto).
+- F1a #7, #8: `CursorManager.SetSelection` clampa a âncora; `Line`/`Column`/âncora são re-clampados nos getters quando o buffer muda por fora. Efeito: comandos que alteram o buffer e depois leem `Column` precisam capturar a coluna antes (ajustado em `InsertTabCommand`).
+- F1a #5: `TextBuffer.Insert(line, col, string)` quebra linhas em `\n`/`\r\n`.
+- F1b #5 (snippet): snippets de marcação (`div`, `a`, `img`, `ul`, `html5`, `script`, `link`) só expandem em `.html/.htm/.razor/.cshtml` (case-insensitive); sem caminho ou outra extensão, Tab insere espaços. `cw`, `flex`, `media` mantêm a regra anterior. `InsertTabCommand` recebeu `filePath` opcional.
+- F1c #7: `IndentationProvider` e `BlockAnalyzer` com extensão case-insensitive.
+- F1c #6: `BlockAnalyzer` ignora tags self-closing (`<b/>`) e, no modo chaves, ignora `{ } [ ]` em strings de uma linha (`"`/`'`), comentários `//` e `/* */`. Limitação: strings multilinha (verbatim/raw/template) não são tratadas.
+
+Não feitos: F1a #6 (colunas UTF-16/grapheme, mudança de modelo), `EditorCommand` no namespace `Engine` (R3 #5), `GetLines()` alocando strings (R4 #3).

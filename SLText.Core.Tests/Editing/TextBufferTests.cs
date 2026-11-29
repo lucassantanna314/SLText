@@ -105,12 +105,12 @@ public class TextBufferTests
     }
 
     [Fact]
-    public void InsertString_WithNewlineChar_DoesNotSplitLine()
+    public void InsertString_WithNewlineChar_SplitsLines()
     {
         var b = TextBufferBuilder.With("ab");
-        b.Insert(0, 1, "x\ny");
-        Assert.Equal(1, b.LineCount);
-        Assert.Equal(5, b.GetLineLength(0));
+        b.Insert(0, 1, "x\ny\r\nz");
+        Assert.Equal(3, b.LineCount);
+        Assert.Equal(new[] { "ax", "y", "zb" }, b.GetLines());
     }
 
     [Fact]
@@ -203,10 +203,28 @@ public class TextBufferTests
     }
 
     [Fact]
-    public void RemoveRange_OutOfRangeLine_Throws()
+    public void RemoveRange_OutOfRangeLine_ClampsToBufferEnd()
+    {
+        var b = TextBufferBuilder.With("abc\ndef");
+        b.RemoveRange(0, 1, 5, 99);
+        Assert.Equal("a", b.GetAllText());
+    }
+
+    [Fact]
+    public void RemoveRange_InvertedMultiLine_IsNormalized()
+    {
+        var b = TextBufferBuilder.With("abc\ndef\nghi");
+        b.RemoveRange(2, 2, 0, 1);
+        Assert.Equal("ai", b.GetLine(0));
+        Assert.Equal(1, b.LineCount);
+    }
+
+    [Fact]
+    public void RemoveRange_NegativeStart_Clamped()
     {
         var b = TextBufferBuilder.With("abc");
-        Assert.ThrowsAny<Exception>(() => b.RemoveRange(0, 0, 5, 0));
+        b.RemoveRange(-3, -1, 0, 2);
+        Assert.Equal("c", b.GetLine(0));
     }
 
     // ---- BreakLine ----
@@ -313,11 +331,12 @@ public class TextBufferTests
     }
 
     [Fact]
-    public void Delete_InvalidLine_Throws()
+    public void Delete_InvalidLine_IsNoOp()
     {
-        // Comportamento atual: sem guarda de limite de linha (ver ACHADOS F1a).
         var b = TextBufferBuilder.With("ab");
-        Assert.ThrowsAny<Exception>(() => b.Delete(5, 0));
+        b.Delete(5, 0);
+        b.Delete(-1, 0);
+        Assert.Equal("ab", b.GetLine(0));
     }
 
     // ---- Snapshot ----

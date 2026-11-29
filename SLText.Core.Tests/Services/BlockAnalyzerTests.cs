@@ -62,10 +62,22 @@ public class BlockAnalyzerTests
         Assert.Empty(Analyze("<br>\n<img src='a'>\n<p>x</p>", ".html"));
 
     [Fact]
-    public void Xml_SelfClosingTag_IsTreatedAsOpening_BlockingParent()
+    public void Xml_SelfClosingTag_DoesNotBlockParent()
     {
-        // Achado: "<b/>" casa o regex como abertura e nunca fecha, entao <a> nao vira bloco.
-        Assert.Empty(Analyze("<a>\n<b/>\n</a>", ".xml"));
+        var block = Assert.Single(Analyze("<a>\n<b/>\n</a>", ".xml"));
+        Assert.Equal((0, 2), (block.StartLine, block.EndLine));
+    }
+
+    [Fact]
+    public void Html_UppercaseExtension_UsesHtmlAnalysis() =>
+        Assert.Single(Analyze("<a>\n x\n</a>", ".HTML"));
+
+    [Fact]
+    public void Curly_BracesInStringsAndComments_AreIgnored()
+    {
+        var code = "var s = \"{\";\nchar c = '{';\n// {\n/* {\n { */\nif (x)\n{\n  y;\n}";
+        var block = Assert.Single(Analyze(code, ".cs"));
+        Assert.Equal((6, 8), (block.StartLine, block.EndLine));
     }
 
     [Fact]

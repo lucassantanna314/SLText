@@ -28,7 +28,7 @@ public class InputHandler
         Commands = new CommandRegistry(cmd => { _typing.Finish(); documents.Active.Undo.ExecuteCommand(cmd); });
         _shortcuts = new ShortcutMap(Commands);
         CoreCommands.Register(Commands, documents, dialogs, fileSystem, LastDirectory, onFileAction,
-            onSearchRequested, _clipboard, Zoom);
+            onSearchRequested, _clipboard, Zoom, _typing.Finish);
     }
 
     public void HandleTextInput(char c) => _typing.Type(c);

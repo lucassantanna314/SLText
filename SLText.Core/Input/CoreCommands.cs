@@ -12,7 +12,7 @@ public static class CoreCommands
     public static void Register(
         CommandRegistry reg, IActiveDocumentProvider docs, IDialogService dialogs, IFileSystem fs,
         LastDirectory last, Action<string?, bool> onFileAction, Action onSearch,
-        ClipboardOperations clipboard, ZoomController zoom)
+        ClipboardOperations clipboard, ZoomController zoom, Action finishTyping)
     {
         var cursor = () => docs.Active.Cursor;
         var buffer = () => docs.Active.Buffer;
@@ -33,8 +33,8 @@ public static class CoreCommands
         reg.Register(new EditorCommand("File", "Save", () => CreateSave().Execute(), K("Ctrl+S")));
 
         // edição
-        reg.Register(new EditorCommand("Edit", "Undo", () => docs.Active.Undo.Undo(), K("Ctrl+Z")));
-        reg.Register(new EditorCommand("Edit", "Redo", () => docs.Active.Undo.Redo(), K("Ctrl+Y")));
+        reg.Register(new EditorCommand("Edit", "Undo", () => { finishTyping(); docs.Active.Undo.Undo(); }, K("Ctrl+Z")));
+        reg.Register(new EditorCommand("Edit", "Redo", () => { finishTyping(); docs.Active.Undo.Redo(); }, K("Ctrl+Y")));
         reg.Register(new EditorCommand("Edit", "Copy", clipboard.Copy, K("Ctrl+C")));
         reg.Register(new EditorCommand("Edit", "Cut", clipboard.Cut, K("Ctrl+X")));
         reg.Register(new EditorCommand("Edit", "Paste", clipboard.PasteFromClipboard, K("Ctrl+V")));
@@ -57,7 +57,7 @@ public static class CoreCommands
                 () => new MoveWordCommand(cursor(), buffer(), dir).Execute(), K(chord), inPalette: false));
         reg.Register(new EditorCommand("Navigation", "Four Lines Up", () => new MoveLinesCommand(cursor(), -4).Execute(), K("Ctrl+UpArrow"), false));
         reg.Register(new EditorCommand("Navigation", "Four Lines Down", () => new MoveLinesCommand(cursor(), 4).Execute(), K("Ctrl+DownArrow"), false));
-        reg.Register(EditorCommand.Undoable("Edit", "Insert Tab", () => new InsertTabCommand(buffer(), cursor()), K("Tab"), false));
+        reg.Register(EditorCommand.Undoable("Edit", "Insert Tab", () => new InsertTabCommand(buffer(), cursor(), docs.Active.FilePath), K("Tab"), false));
         reg.Register(EditorCommand.Undoable("Edit", "New Line", () => new EnterCommand(buffer(), cursor(), docs.Active.FilePath), K("Enter"), false));
         reg.Register(EditorCommand.Undoable("Edit", "Backspace", () => new BackspaceCommand(buffer(), cursor()), K("Backspace"), false));
         reg.Register(EditorCommand.Undoable("Edit", "Delete", () => new DeleteCommand(buffer(), cursor()), K("Delete"), false));

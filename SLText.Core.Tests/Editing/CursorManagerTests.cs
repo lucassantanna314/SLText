@@ -143,12 +143,24 @@ public class CursorManagerTests
     }
 
     [Fact]
-    public void SetSelection_AnchorIsNotClamped()
+    public void SetSelection_AnchorIsClamped()
     {
-        // Comportamento atual: âncora fora do buffer é aceita (ver ACHADOS F1a).
         var (_, c) = Make("abc");
         c.SetSelection(50, 50, 0, 0);
-        Assert.Equal((50, 50), (c.SelectionAnchorLine, c.SelectionAnchorColumn));
+        Assert.Equal((0, 3), (c.SelectionAnchorLine, c.SelectionAnchorColumn));
+    }
+
+    [Fact]
+    public void CursorAndAnchor_ReclampAfterExternalBufferChange()
+    {
+        var (b, c) = Make("abc\ndefgh");
+        c.SetSelection(0, 2, 1, 5);
+        b.RemoveLine(1);
+        Assert.Equal((0, 3), (c.Line, c.Column));
+        Assert.Equal((0, 2), (c.SelectionAnchorLine, c.SelectionAnchorColumn));
+        b.RestoreSnapshot(new TextMemento(new List<List<char>> { new() { 'a' } }, 0, 0));
+        Assert.Equal((0, 1), (c.Line, c.Column));
+        Assert.Equal((0, 1), (c.SelectionAnchorLine, c.SelectionAnchorColumn));
     }
 
     [Fact]
@@ -172,14 +184,11 @@ public class CursorManagerTests
     }
 
     [Fact]
-    public void Cursor_NotClampedWhenBufferShrinksExternally_UntilNextSetPosition()
+    public void Cursor_ReclampedWhenBufferShrinksExternally()
     {
-        // Comportamento atual: o cursor não é re-clampado quando o buffer muda por fora.
         var (b, c) = Make("abcdef\nxyz");
         c.SetPosition(1, 3);
         b.RemoveLine(1);
-        Assert.Equal((1, 3), (c.Line, c.Column));
-        c.SetPosition(c.Line, c.Column);
         Assert.Equal((0, 3), (c.Line, c.Column));
     }
 

@@ -10,6 +10,7 @@ public class PasteCommand : ICommand
     private readonly string _textToPaste;
     private TextMemento _beforeState;
     private TextMemento? _afterState;
+    private readonly (int line, int col)? _anchor;
 
     public PasteCommand(TextBuffer buffer, CursorManager cursor, string text)
     {
@@ -17,6 +18,7 @@ public class PasteCommand : ICommand
         _cursor = cursor;
         _textToPaste = text;
         _beforeState = _buffer.TakeSnapshot(_cursor.Line, _cursor.Column);
+        if (_cursor.HasSelection) _anchor = (_cursor.SelectionAnchorLine!.Value, _cursor.SelectionAnchorColumn!.Value);
     }
 
     public void Execute()
@@ -26,6 +28,15 @@ public class PasteCommand : ICommand
             _buffer.RestoreSnapshot(_afterState);
             _cursor.SetPosition(_afterState.CursorLine, _afterState.CursorColumn);
             return;
+        }
+
+        var range = _cursor.GetSelectionRange();
+        if (range != null)
+        {
+            var r = range.Value;
+            _buffer.RemoveRange(r.startLine, r.startCol, r.endLine, r.endCol);
+            _cursor.ClearSelection();
+            _cursor.SetPosition(r.startLine, r.startCol);
         }
 
         string normalized = _textToPaste.Replace("\r\n", "\n").Replace("\r", "\n");
@@ -50,6 +61,9 @@ public class PasteCommand : ICommand
     public void Undo()
     {
         _buffer.RestoreSnapshot(_beforeState);
+        _cursor.ClearSelection();
         _cursor.SetPosition(_beforeState.CursorLine, _beforeState.CursorColumn);
+        if (_anchor is { } a)
+            _cursor.SetSelection(a.line, a.col, _beforeState.CursorLine, _beforeState.CursorColumn);
     }
 }

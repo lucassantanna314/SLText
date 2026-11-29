@@ -128,11 +128,10 @@ public class MoveWordLeftCommandTests
     }
 
     [Theory]
-    [InlineData("foo bar", 5, 0)] // esperado seria 4
-    [InlineData("foo.bar", 4, 0)] // esperado seria 3
-    public void CursorRightAfterFirstCharOfWord_SkipsTooFar_Bug(string text, int col, int actual)
+    [InlineData("foo bar", 5, 4)]
+    [InlineData("foo.bar", 4, 3)]
+    public void CursorRightAfterFirstCharOfWord_GoesToWordStart(string text, int col, int actual)
     {
-        // BUG (ACHADOS F1b): o laço parte de col-1, ignorando o caractere à esquerda do cursor.
         var (b, c) = Setup(text, 0, col);
         new MoveWordLeftCommand(c, b).Execute();
         Assert.Equal(actual, c.Column);
@@ -303,16 +302,15 @@ public class SelectLineCommandTests
     }
 
     [Fact]
-    public void Undo_WithPreviousSelection_RestoresAnchorLineButNotAnchorColumn_Bug()
+    public void Undo_WithPreviousSelection_RestoresAnchorLineAndColumn()
     {
-        // BUG (ACHADOS F1b): Undo restaura só a linha do anchor; a coluna fica 0 (valor do Execute).
         var (b, c) = Setup("abc\ndef");
         Select(c, 0, 2, 1, 1);
         var cmd = new SelectLineCommand(c, b);
         cmd.Execute();
         cmd.Undo();
         Assert.Equal(0, c.SelectionAnchorLine);
-        Assert.Equal(0, c.SelectionAnchorColumn); // original era 2
+        Assert.Equal(2, c.SelectionAnchorColumn);
         Assert.Equal((1, 1), (c.Line, c.Column));
     }
 }

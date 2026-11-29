@@ -11,14 +11,28 @@ public class BlockAnalyzer
         var blocks = new List<CodeBlock>();
         var lines = buffer.GetLines().ToList();
         
-        if (extension == ".html" || extension == ".xml")
+        if (string.Equals(extension, ".html", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(extension, ".xml", StringComparison.OrdinalIgnoreCase))
             return AnalyzeHtmlBlocks(lines);
         
         return AnalyzeCurlyBraceBlocks(lines);
     }
 
+    /// <summary>Devolve o índice do fecho da string que abre em <paramref name="start"/> (ou o fim da linha).</summary>
+    private static int SkipString(string text, int start)
+    {
+        char quote = text[start];
+        for (int i = start + 1; i < text.Length; i++)
+        {
+            if (text[i] == '\\') i++;
+            else if (text[i] == quote) return i;
+        }
+        return text.Length;
+    }
+
     private List<CodeBlock> AnalyzeCurlyBraceBlocks(List<string> lines)
     {
+        bool inBlockComment = false;
         var blocks = new List<CodeBlock>();
         var stack = new Stack<(int line, int indent, char type)>(); 
 
@@ -28,8 +42,25 @@ public class BlockAnalyzer
             for (int col = 0; col < text.Length; col++)
             {
                 char c = text[col];
-                
-                if (c == '{' || c == '[') 
+
+                // Comentários e strings não abrem/fecham blocos.
+                if (inBlockComment)
+                {
+                    if (c == '*' && col + 1 < text.Length && text[col + 1] == '/') { inBlockComment = false; col++; }
+                    continue;
+                }
+                if (c == '/' && col + 1 < text.Length)
+                {
+                    if (text[col + 1] == '/') break;
+                    if (text[col + 1] == '*') { inBlockComment = true; col++; continue; }
+                }
+                if (c == '"' || c == '\'')
+                {
+                    col = SkipString(text, col);
+                    continue;
+                }
+
+                if (c == '{' || c == '[')
                 {
                     stack.Push((i, GetIndentLevel(text), c));
                 }
@@ -67,6 +98,7 @@ public class BlockAnalyzer
                 bool isClosing = match.Groups[1].Value == "/";
                 string tagName = match.Groups[2].Value;
 
+                if (match.Value.EndsWith("/>")) continue;
                 if (tagName == "br" || tagName == "hr" || tagName == "img" || tagName == "link") continue;
 
                 if (!isClosing)

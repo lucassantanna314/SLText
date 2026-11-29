@@ -37,7 +37,20 @@ public class TextBuffer
     {
         EnsureLineExists(line);
         column = Math.Clamp(column, 0, _lines[line].Count);
-        _lines[line].InsertRange(column, text.ToCharArray());
+        if (text.IndexOf('\n') < 0 && text.IndexOf('\r') < 0)
+        {
+            _lines[line].InsertRange(column, text.ToCharArray());
+            return;
+        }
+
+        // Quebra em linhas: o resto da linha original vai para o fim do último trecho.
+        var parts = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var rest = _lines[line].GetRange(column, _lines[line].Count - column);
+        _lines[line].RemoveRange(column, rest.Count);
+        _lines[line].AddRange(parts[0]);
+        for (int i = 1; i < parts.Length; i++)
+            _lines.Insert(line + i, parts[i].ToList());
+        _lines[line + parts.Length - 1].AddRange(rest);
     }
     
     public void InsertLine(int index, string text)
@@ -57,6 +70,18 @@ public class TextBuffer
     
     public void RemoveRange(int startLine, int startCol, int endLine, int endCol)
     {
+        startLine = Math.Clamp(startLine, 0, _lines.Count - 1);
+        endLine = Math.Clamp(endLine, 0, _lines.Count - 1);
+        startCol = Math.Clamp(startCol, 0, _lines[startLine].Count);
+        endCol = Math.Clamp(endCol, 0, _lines[endLine].Count);
+
+        // Intervalo invertido entre linhas: normaliza para início < fim.
+        if (startLine > endLine)
+        {
+            (startLine, endLine) = (endLine, startLine);
+            (startCol, endCol) = (endCol, startCol);
+        }
+
         if (startLine == endLine)
         {
             int count = endCol - startCol;
@@ -105,6 +130,9 @@ public class TextBuffer
 
     public void Delete(int line, int column)
     {
+        if (line < 0 || line >= _lines.Count) return;
+        if (column < 0) return;
+
         if (column < _lines[line].Count)
         {
             _lines[line].RemoveAt(column);

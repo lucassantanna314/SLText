@@ -9,6 +9,7 @@ public class DeleteLineCommand : ICommand
     private readonly CursorManager _cursor;
     private string _deletedText = "";
     private int _deletedLineIndex;
+    private bool _wasOnlyLine;
 
     public DeleteLineCommand(TextBuffer buffer, CursorManager cursor)
     {
@@ -19,6 +20,7 @@ public class DeleteLineCommand : ICommand
     public void Execute()
     {
         _deletedLineIndex = _cursor.Line;
+        _wasOnlyLine = _buffer.LineCount == 1;
         _deletedText = _buffer.GetLines().ElementAt(_deletedLineIndex);
 
         _buffer.RemoveLine(_deletedLineIndex);
@@ -35,7 +37,9 @@ public class DeleteLineCommand : ICommand
 
     public void Undo()
     {
-        _buffer.InsertLine(_deletedLineIndex, _deletedText);
+        // Buffer de 1 linha: Execute só limpou a linha, então Undo a repõe em vez de inserir outra.
+        if (_wasOnlyLine) _buffer.RestoreSnapshot(new TextMemento(new List<List<char>> { _deletedText.ToList() }, 0, 0));
+        else _buffer.InsertLine(_deletedLineIndex, _deletedText);
         _cursor.SetPosition(_deletedLineIndex, 0);
     }
 }

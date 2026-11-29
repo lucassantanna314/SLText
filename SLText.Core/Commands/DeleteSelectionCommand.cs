@@ -8,6 +8,7 @@ public class DeleteSelectionCommand : ICommand
     private readonly TextBuffer _buffer;
     private readonly CursorManager _cursor;
     private TextMemento _snapshot;
+    private (int line, int col)? _anchor;
     
     public DeleteSelectionCommand(TextBuffer buffer, CursorManager cursor)
     {
@@ -18,6 +19,7 @@ public class DeleteSelectionCommand : ICommand
     public void Execute()
     {
         _snapshot = _buffer.TakeSnapshot(_cursor.Line, _cursor.Column);
+        _anchor = _cursor.HasSelection ? (_cursor.SelectionAnchorLine!.Value, _cursor.SelectionAnchorColumn!.Value) : null;
         var range = _cursor.GetSelectionRange();
     
         if (range != null)
@@ -34,6 +36,8 @@ public class DeleteSelectionCommand : ICommand
     public void Undo()
     {
         _buffer.RestoreSnapshot(_snapshot);
+        _cursor.ClearSelection();
         _cursor.SetPosition(_snapshot.CursorLine, _snapshot.CursorColumn);
+        if (_anchor is { } a) _cursor.SetSelection(a.line, a.col, _snapshot.CursorLine, _snapshot.CursorColumn);
     }
 }

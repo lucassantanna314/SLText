@@ -16,8 +16,9 @@ public class DeleteWordLeftCommand : DeleteRangeCommand
         {
             if (line > 0)
             {
+                int joinColumn = Buffer.GetLineLength(line - 1);
                 Buffer.Backspace(line, col);
-                Cursor.SetPosition(line - 1, Buffer.GetLineLength(line - 1));
+                Cursor.SetPosition(line - 1, joinColumn);
             }
             return;
         }

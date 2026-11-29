@@ -11,6 +11,8 @@ public sealed class TypingSession
         { '(', ')' }, { '[', ']' }, { '{', '}' }, { '"', '"' }, { '\'', '\'' }
     };
 
+    private static readonly HashSet<char> Closings = new(Pairs.Values);
+
     private readonly IActiveDocumentProvider _documents;
     private TypingCommand? _current;
     private EditorDocument? _document;
@@ -28,6 +30,24 @@ public sealed class TypingSession
         {
             _current = new TypingCommand(doc.Buffer, doc.Cursor);
             _document = doc;
+        }
+
+        var cursor = doc.Cursor;
+        char next = cursor.Column < doc.Buffer.GetLineLength(cursor.Line) ? doc.Buffer.GetLineSpan(cursor.Line)[cursor.Column] : '\0';
+        char prev = cursor.Column > 0 ? doc.Buffer.GetLineSpan(cursor.Line)[cursor.Column - 1] : '\0';
+
+        // Fechamento já presente à frente: só avança o cursor ("type-over").
+        if (next == c && Closings.Contains(c))
+        {
+            cursor.MoveRight();
+            return;
+        }
+
+        // Aspas após caractere de palavra (don't, it's) são apóstrofo/fechamento: não pareia.
+        if (c is '"' or '\'' && char.IsLetterOrDigit(prev))
+        {
+            cursor.Insert(c);
+            return;
         }
 
         doc.Cursor.Insert(c);

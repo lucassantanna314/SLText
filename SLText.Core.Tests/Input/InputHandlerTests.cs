@@ -93,13 +93,48 @@ public sealed class InputHandlerTests
     [InlineData(')')]
     [InlineData(']')]
     [InlineData('}')]
-    public void TypingClosingChar_DoesNotSkipOver_InsertsAnother(char close)
+    public void TypingClosingChar_SkipsOverExistingClosing(char close)
     {
-        // Achado: nao ha "type-over" do fechamento; digitar ')' apos '(' gera "())".
         var h = new Harness("");
         h.Type(close == ')' ? "(" : close == ']' ? "[" : "{");
         h.Input.HandleTextInput(close);
-        Assert.Equal(3, h.Text.Length);
+        Assert.Equal(2, h.Text.Length);
+        Assert.Equal(2, h.Cursor.Column);
+    }
+
+    [Fact]
+    public void TypingClosingQuote_SkipsOver()
+    {
+        var h = new Harness("");
+        h.Type("\"ab\"");
+        Assert.Equal("\"ab\"", h.Text);
+    }
+
+    [Fact]
+    public void Quote_AfterWordChar_IsNotPaired()
+    {
+        var h = new Harness("");
+        h.Type("don'");
+        Assert.Equal("don'", h.Text);
+    }
+
+    [Fact]
+    public void ClosingChar_WhenNextCharDiffers_IsInserted()
+    {
+        var h = new Harness("");
+        h.Type(")");
+        Assert.Equal(")", h.Text);
+    }
+
+    [Fact]
+    public void PaletteUndoRedo_FinalizePendingTyping()
+    {
+        var h = new Harness("");
+        h.Type("abc");
+        h.Input.Commands.PaletteCommands.Single(c => c.Name == "Undo").Action();
+        Assert.Equal("", h.Text);
+        h.Input.Commands.PaletteCommands.Single(c => c.Name == "Redo").Action();
+        Assert.Equal("abc", h.Text);
     }
 
     [Fact]
