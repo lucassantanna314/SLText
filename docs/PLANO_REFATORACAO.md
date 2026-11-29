@@ -40,7 +40,7 @@
 5. Nunca fazer push nem mergear na `main` sem pedido explícito do usuário.
 
 ### 0.5 Quadro de progresso (atualizar a cada fase)
-- [ ] F0 Fundação de testes
+- [x] F0 Fundação de testes
 - [ ] F1a Buffer/Cursor/Undo · [ ] F1b Comandos · [ ] F1c Arquivos/Input/Serviços
 - [ ] R1 Abstrações · [ ] R2 Documentos · [ ] R3 Input/Registry · [ ] R4 Busca/Buffer
 - [ ] V1 Base de componentes · [ ] V2 Layout/Hosting · [ ] V3 Roteamento · [ ] V4 Controllers/Composição
