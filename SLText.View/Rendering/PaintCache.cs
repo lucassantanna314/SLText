@@ -10,7 +10,7 @@ public sealed class PaintCache : IDisposable
 {
     public static PaintCache Shared { get; } = new();
 
-    private readonly Dictionary<(SKColor, bool, SKPaintStyle, float, float), SKPaint> _paints = new();
+    private readonly Dictionary<(SKColor, bool, SKPaintStyle, float), SKPaint> _paints = new();
     private readonly Dictionary<(float, bool, bool), SKFont> _fonts = new();
     private SKTypeface? _typeface;
     private bool _disposed;
@@ -47,21 +47,20 @@ public sealed class PaintCache : IDisposable
         return font;
     }
 
-    public SKPaint Fill(SKColor color, bool antiAlias = true, float textSize = 0)
-        => Get(color, antiAlias, SKPaintStyle.Fill, 0, textSize);
+    public SKPaint Fill(SKColor color, bool antiAlias = true)
+        => Get(color, antiAlias, SKPaintStyle.Fill, 0);
 
     public SKPaint Stroke(SKColor color, float width = 0, bool antiAlias = true)
-        => Get(color, antiAlias, SKPaintStyle.Stroke, width, 0);
+        => Get(color, antiAlias, SKPaintStyle.Stroke, width);
 
-    private SKPaint Get(SKColor color, bool aa, SKPaintStyle style, float width, float textSize)
+    private SKPaint Get(SKColor color, bool aa, SKPaintStyle style, float width)
     {
         ThrowIfDisposed();
-        var key = (color, aa, style, width, textSize);
+        var key = (color, aa, style, width);
         if (!_paints.TryGetValue(key, out var paint))
         {
             paint = new SKPaint { Color = color, IsAntialias = aa, Style = style };
             if (style == SKPaintStyle.Stroke) paint.StrokeWidth = width;
-            if (textSize > 0) paint.TextSize = textSize;
             _paints[key] = paint;
         }
         return paint;

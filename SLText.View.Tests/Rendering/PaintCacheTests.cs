@@ -27,11 +27,10 @@ public class PaintCacheTests
     public void Fill_HasRequestedProperties()
     {
         using var cache = new PaintCache();
-        var p = cache.Fill(SKColors.Green, antiAlias: false, textSize: 13);
+        var p = cache.Fill(SKColors.Green, antiAlias: false);
         Assert.Equal(SKColors.Green, p.Color);
         Assert.False(p.IsAntialias);
         Assert.Equal(SKPaintStyle.Fill, p.Style);
-        Assert.Equal(13, p.TextSize);
     }
 
     [Fact]

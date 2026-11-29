@@ -148,7 +148,7 @@ public class FileExplorerComponent : IComponent, IThemeable
         if (IsFocused)
             canvas.DrawRoundRect(searchRect, 4, 4, cache.Stroke(_theme.ExplorerItemActive, 0, antiAlias: false));
 
-        var textPaint = cache.Fill(_theme.Foreground, textSize: 13);
+        var textPaint = cache.Fill(_theme.Foreground);
         canvas.DrawText(string.IsNullOrEmpty(_searchText) && !IsFocused ? "Search..." : _searchText, 
             searchRect.Left + 10, searchRect.MidY + 5, _font, textPaint);
         
@@ -175,7 +175,7 @@ public class FileExplorerComponent : IComponent, IThemeable
         float relativeY = y - ScrollY;
         float xOffset = Bounds.Left + 15 + (node.Level * 20); 
         
-        float textWidth = paint.MeasureText(node.Name);
+        float textWidth = _font.MeasureText(node.Name);
         _maxContentWidth = Math.Max(_maxContentWidth, xOffset + textWidth + 50);
 
         if (relativeY >= Bounds.Top - ItemHeight && relativeY <= Bounds.Bottom + ItemHeight)
@@ -218,7 +218,7 @@ public class FileExplorerComponent : IComponent, IThemeable
             }
             else
             {
-                var namePaint = PaintCache.Shared.Fill(node.FullPath == _selectedFilePath ? SKColors.White : _theme.Foreground, textSize: 13);
+                var namePaint = PaintCache.Shared.Fill(node.FullPath == _selectedFilePath ? SKColors.White : _theme.Foreground);
                 canvas.DrawText(node.Name, xOffset + 20, y, _font, namePaint); 
             }
             

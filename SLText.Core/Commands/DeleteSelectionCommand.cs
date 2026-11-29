@@ -7,7 +7,7 @@ public class DeleteSelectionCommand : ICommand
 {
     private readonly TextBuffer _buffer;
     private readonly CursorManager _cursor;
-    private TextMemento _snapshot;
+    private TextMemento? _snapshot;
     private (int line, int col)? _anchor;
     
     public DeleteSelectionCommand(TextBuffer buffer, CursorManager cursor)
@@ -35,6 +35,7 @@ public class DeleteSelectionCommand : ICommand
 
     public void Undo()
     {
+        if (_snapshot == null) return; // Undo sem Execute prévio
         _buffer.RestoreSnapshot(_snapshot);
         _cursor.ClearSelection();
         _cursor.SetPosition(_snapshot.CursorLine, _snapshot.CursorColumn);

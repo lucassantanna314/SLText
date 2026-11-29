@@ -9,7 +9,7 @@ public class EnterCommand : ICommand
     private readonly TextBuffer _buffer;
     private readonly CursorManager _cursor;
     private readonly string? _filePath;
-    private TextMemento _snapshot;
+    private TextMemento? _snapshot;
 
     public EnterCommand(TextBuffer buffer, CursorManager cursor, string? filePath)
     {

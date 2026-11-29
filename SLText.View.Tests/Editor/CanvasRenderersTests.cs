@@ -267,8 +267,8 @@ public class BracketRendererTests
     [Fact] public void NestedBrackets_MatchesInnermostCorrectly()
     {
         // "((a))" cursor no 2o '(' : pares (1,3); no 1o: (0,4) -> larguras de retangulo diferentes => pixels diferentes
-        Assert.NotEqual(Draw("((a))", 0, 0), 0);
-        Assert.NotEqual(Draw("((a))", 0, 1), 0);
+        Assert.NotEqual(0, Draw("((a))", 0, 0));
+        Assert.NotEqual(0, Draw("((a))", 0, 1));
     }
     // SetPosition do Core limita a linha ao fim do buffer, entao a linha 5 vira a 0.
     [Fact] public void CursorLinePastEnd_IsClampedByCore_ThenHighlights() => Assert.True(Draw("(a)", 5, 0) > 0);

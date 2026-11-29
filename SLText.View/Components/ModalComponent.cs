@@ -115,7 +115,7 @@ public class ModalComponent : IThemeable
         canvas.DrawRoundRect(rect, 4, 4, cache.Fill(theme.LineHighlight));
         
         var textPaint = cache.Fill(theme.Foreground);
-        float textX = rect.MidX - (textPaint.MeasureText(label) / 2);
+        float textX = rect.MidX - (_font.MeasureText(label) / 2);
         canvas.DrawText(label, textX, rect.MidY + (_font.Size / 3), _font, textPaint);
     }
     
