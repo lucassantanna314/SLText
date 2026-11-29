@@ -68,8 +68,10 @@ public sealed class DocumentController : ICommandProvider
         else
         {
             var doc = _factory.Create(path);
-            // Abrir sobre a única aba vazia substitui o documento.
-            if (_documents.Documents.Count == 1 && string.IsNullOrEmpty(_documents.Documents[0].FilePath))
+            // Abrir sobre a única aba vazia substitui o documento; com rascunho digitado, abre em nova aba
+            // (nunca descarta texto sem salvar).
+            var only = _documents.Documents.Count == 1 ? _documents.Documents[0] : null;
+            if (only != null && string.IsNullOrEmpty(only.FilePath) && !only.IsDirty)
                 _documents.Replace(0, doc);
             else
                 _documents.Add(doc);
@@ -114,7 +116,8 @@ public sealed class DocumentController : ICommandProvider
             onYes: () =>
             {
                 _input.HandleShortcut(true, false, "S");
-                FinishClosing();
+                // Falha ao salvar ou diálogo cancelado: o documento continua sujo e a aba não fecha.
+                if (!active.IsDirty) FinishClosing();
             },
             onNo: FinishClosing,
             onCancel: () => { });

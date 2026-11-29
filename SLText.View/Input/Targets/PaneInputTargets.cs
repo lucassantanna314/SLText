@@ -4,7 +4,7 @@ using SLText.Core.Engine;
 using SLText.View.Components;
 using SLText.View.Controllers;
 using SLText.View.UI.Input;
-using TextCopy;
+using SLText.Core.Abstractions;
 
 namespace SLText.View.Input.Targets;
 
@@ -57,7 +57,7 @@ public sealed class TerminalInputTarget : InputTargetBase
         }
 
         // Divisor (redimensionar altura do terminal).
-        if (Math.Abs(y - _terminal.Bounds.Top) < 15 && x > _explorerWidth())
+        if (_terminal.Bounds.Top - y <= TerminalComponent.ResizeZoneHeight && x > _explorerWidth())
         {
             _terminal.OnMouseDown(x, y);
             return true;
@@ -204,9 +204,12 @@ public sealed class EditorInputTarget : InputTargetBase
     private readonly InputHandler _input;
     private readonly DocumentManager _documents;
     private readonly MouseHandler _mouse;
+    private readonly IClipboard _clipboard;
 
-    public EditorInputTarget(EditorComponent editor, InputHandler input, DocumentManager documents, MouseHandler mouse)
+    public EditorInputTarget(EditorComponent editor, InputHandler input, DocumentManager documents, MouseHandler mouse,
+        IClipboard clipboard)
     {
+        _clipboard = clipboard;
         _editor = editor;
         _input = input;
         _documents = documents;
@@ -221,7 +224,7 @@ public sealed class EditorInputTarget : InputTargetBase
         if (ctrl && key == Key.C) { _input.HandleCopy(); return true; }
         if (ctrl && key == Key.V)
         {
-            string? text = ClipboardService.GetText();
+            string? text = ReadClipboard();
             if (!string.IsNullOrEmpty(text))
             {
                 _input.HandlePaste(text);
@@ -230,12 +233,22 @@ public sealed class EditorInputTarget : InputTargetBase
             return true;
         }
 
+        // Só marca sujo quando o texto realmente mudou (Shift/Alt/Esc/F5... não editam).
+        var doc = KeyClassifier.IsNavigationOnly(key) ? null : _documents.ActiveOrNull;
+        string? before = doc?.Buffer.GetAllText();
+
         _input.HandleShortcut(ctrl, shift, mappedKey);
         _editor.RequestScrollToCursor();
 
-        if (!KeyClassifier.IsNavigationOnly(key) && !ctrl && _documents.ActiveOrNull is { } doc)
+        if (doc != null && !string.Equals(before, doc.Buffer.GetAllText(), StringComparison.Ordinal))
             doc.IsDirty = true;
         return true;
+    }
+
+    private string? ReadClipboard()
+    {
+        try { return _clipboard.GetText(); }
+        catch (Exception) { return null; }   // clipboard indisponível (ex.: Linux sem xclip/wl-paste)
     }
 
     public override bool HandleChar(char c, bool ctrl)

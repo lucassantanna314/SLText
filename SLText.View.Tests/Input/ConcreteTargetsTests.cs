@@ -47,12 +47,20 @@ public class ConcreteTargetsTests
     [InlineData(Key.AltLeft)]
     [InlineData(Key.Escape)]
     [InlineData(Key.F5)]
-    public void Editor_NonEditingKeys_MarkDocumentDirty_Bug(Key key)
+    public void Editor_NonEditingKeys_DoNotMarkDocumentDirty(Key key)
     {
-        // BUG preservado (T3 #1): qualquer tecla sem Ctrl que não seja de navegação marca o documento
-        // como sujo, mesmo sem editar (Shift, Alt, Esc, F5...).
         var app = NewT().App;
         app.Key(key);
+        Assert.False(app.Documents.Active.IsDirty);
+    }
+
+    [Fact]
+    public void Editor_EditingKeys_MarkDirtyOnlyWhenTextChanges()
+    {
+        var app = NewT().App;
+        app.Key(Key.Backspace);                       // nada para apagar
+        Assert.False(app.Documents.Active.IsDirty);
+        app.Key(Key.Enter);
         Assert.True(app.Documents.Active.IsDirty);
     }
 
@@ -187,7 +195,7 @@ public class ConcreteTargetsTests
 
         Assert.True(app.Click(r.MidX, r.MidY));
         Assert.True(app.Palette.IsVisible);
-        Assert.Equal("Run Configuration", app.Palette.GetSelectedCommand()!.Name);
+        Assert.Equal("Dev", app.Palette.GetSelectedCommand()!.Name);
     }
 
     [Fact]
@@ -350,14 +358,13 @@ public class ConcreteTargetsTests
     }
 
     [Fact]
-    public void Terminal_Mouse_DividerZone_IsEatenByTerminalBeforeEditor_PreservedQuirk()
+    public void Terminal_Mouse_DividerZone_IsOnlyAFewPixels_EditorKeepsTheRest()
     {
         var app = NewT().App;
         app.Layout(terminal: true);
-        float y = app.Terminal.Bounds.Top - 10;      // ainda dentro do editor, a <15px do divisor
-        Assert.True(app.Editor.Bounds.Contains(400, y));
-        Assert.True(app.Click(400, y));
-        Assert.False(app.Focus.IsPane(FocusTarget.Terminal));   // consumiu sem focar
+        var target = new TerminalInputTarget(app.Terminal, app.Focus, () => 0);
+        Assert.True(target.HandleMouse(400, app.Terminal.Bounds.Top - 2, MouseButton.Left));   // divisor
+        Assert.False(target.HandleMouse(400, app.Terminal.Bounds.Top - 10, MouseButton.Left)); // editor
     }
 
     [Fact]

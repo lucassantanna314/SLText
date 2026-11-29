@@ -94,4 +94,14 @@ public class CompositionRootTests
         Assert.Equal("a", app.Documents.Active.Buffer.GetAllText());
         Assert.True(app.Documents.Active.IsDirty);
     }
+
+    [Fact]
+    public void CtrlV_PastesFromInjectedClipboard()
+    {
+        var t = TestApp.Create();
+        t.Clipboard.Text = "pasted";
+        t.App.Router.RouteKey(Silk.NET.Input.Key.V, true, false);
+        Assert.Equal("pasted", t.App.Documents.Active.Buffer.GetAllText());
+        Assert.True(t.App.Documents.Active.IsDirty);
+    }
 }

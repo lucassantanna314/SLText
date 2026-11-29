@@ -152,6 +152,37 @@ public class EditorComponentTests
     }
 
     [Fact]
+    public void ApplyScroll_LongLine_MaxScrollUsesMeasuredCharWidth()
+    {
+        var (e, _) = Make(new string('x', 200));
+        using var font = new SKFont(SLText.View.Rendering.PaintCache.Shared.Typeface, 16);
+        float expected = 200 * font.MeasureText(" ") + 100 - 500;
+        e.ApplyScroll(-1_000_000, 0);
+        Assert.Equal(expected, e.ScrollX, 0.5f);
+    }
+
+    [Fact]
+    public void SetTheme_RecomputesSyntaxColors_ForTheCurrentFile()
+    {
+        const string code = "public class A { string s = \"x\"; }";
+        var (changed, _) = Make(code);
+        changed.UpdateSyntax("a.cs");
+        changed.SetTheme(EditorTheme.Light);
+
+        var (reference, _) = Make(code);
+        reference.SetTheme(EditorTheme.Light);
+        reference.UpdateSyntax("a.cs");
+
+        Assert.Equal(RenderHash(reference), RenderHash(changed));
+    }
+
+    [Theory]
+    [InlineData("[Fact]", true)] [InlineData("[Test]", true)] [InlineData("[TestMethod]", true)]
+    [InlineData("[TestClass]", true)] [InlineData("var a = b[0];", false)] [InlineData("", false)]
+    public void TestAttributes_IsTestLine_IsSharedByGutterAndClick(string line, bool expected) =>
+        Assert.Equal(expected, SLText.View.Components.Canvas.TestAttributes.IsTestLine(line));
+
+    [Fact]
     public void FontSize_ClampedBetween8And72()
     {
         var (e, _) = Make();

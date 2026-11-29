@@ -69,24 +69,23 @@ public class InputPriorityTests
     }
 
     [Fact]
-    public void Modal_WithSearchOpen_NeverReceivesKeys_PreservedPriority()
+    public void Modal_WithSearchOpen_TakesKeysAndChars()
     {
-        // Comportamento preservado: Busca vem antes do Modal nas teclas e nos chars.
         var app = New();
         bool yes = false;
         app.Search.Open();
         app.Modal.Show("t", "m", onYes: () => yes = true);
 
-        Assert.True(app.Key(Key.Enter));
-        Assert.False(yes);
-        Assert.True(app.Modal.IsVisible);
-
         app.Type("ab");
-        Assert.Equal("ab", app.Search.Term);
+        Assert.Equal("", app.Search.Term);
+
+        Assert.True(app.Key(Key.Enter));
+        Assert.True(yes);
+        Assert.False(app.Modal.IsVisible);
     }
 
     [Fact]
-    public void Modal_WithExplorerFocused_NeverReceivesKeys_PreservedPriority()
+    public void Modal_WithExplorerFocused_TakesKeys()
     {
         var app = New();
         bool yes = false;
@@ -94,23 +93,20 @@ public class InputPriorityTests
         app.Modal.Show("t", "m", onYes: () => yes = true);
 
         Assert.True(app.Key(Key.Enter));
-        Assert.False(yes);
-        Assert.True(app.Modal.IsVisible);
+        Assert.True(yes);
+        Assert.False(app.Modal.IsVisible);
     }
 
     [Fact]
-    public void Modal_WithTerminalFocused_KeyGoesToTerminalFirst_ButCtrlFallsThroughToModal()
+    public void Modal_WithTerminalFocused_TakesKeysBeforeTerminal()
     {
-        var app = WithTerminalFocused(out _);
+        var app = WithTerminalFocused(out var t);
         bool no = false;
         app.Modal.Show("t", "m", onNo: () => no = true);
 
-        // Sem Ctrl o terminal consome a tecla.
         Assert.True(app.Key(Key.N));
-        Assert.False(no);
-        // Com Ctrl o terminal deixa passar; Palette/Explorer/Search ignoram; Modal trata a tecla.
-        Assert.True(app.Key(Key.N, ctrl: true));
         Assert.True(no);
+        Assert.Empty(t.Processes.Last!.Written);
     }
 
     // ---------- Paleta ----------
@@ -136,7 +132,7 @@ public class InputPriorityTests
     }
 
     [Fact]
-    public void Palette_WithTerminalFocused_PreservedQuirk_ArrowsAndEnterGoToTerminal_CharsToPalette()
+    public void Palette_WithTerminalFocused_ArrowsEnterAndEscGoToPalette()
     {
         var app = WithTerminalFocused(out var t);
         // Ctrl+Shift+P atravessa o terminal (Ctrl) e abre a paleta.
@@ -144,15 +140,16 @@ public class InputPriorityTests
         Assert.True(app.Palette.IsVisible);
 
         var first = app.Palette.GetSelectedCommand()!.Name;
-        Assert.True(app.Key(Key.Down));             // terminal consome (histórico), paleta não move
-        Assert.Equal(first, app.Palette.GetSelectedCommand()!.Name);
+        Assert.True(app.Key(Key.Down));
+        Assert.NotEqual(first, app.Palette.GetSelectedCommand()!.Name);   // a paleta se moveu
+        Assert.DoesNotContain("\n", t.Processes.Last!.Written);
 
         app.Type("xyz");                            // chars: paleta vem antes do terminal
         Assert.DoesNotContain("x", t.Processes.Last!.Written);
 
-        Assert.True(app.Key(Key.Enter));            // terminal consome o Enter; paleta continua aberta
-        Assert.True(app.Palette.IsVisible);
-        Assert.Contains("\n", t.Processes.Last!.Written);
+        Assert.True(app.Key(Key.Escape));           // fecha a paleta, não solta o foco do terminal
+        Assert.False(app.Palette.IsVisible);
+        Assert.True(app.Focus.IsPane(FocusTarget.Terminal));
     }
 
     [Fact]

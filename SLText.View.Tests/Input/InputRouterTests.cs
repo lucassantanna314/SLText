@@ -35,19 +35,19 @@ public class InputRouterTests
     }
 
     [Fact]
-    public void Key_Order_IsTerminalPaletteExplorerSearchModalEditor()
+    public void Key_Order_IsModalPaletteTerminalExplorerSearchEditor()
     {
         var (r, _, log) = Build();
         Assert.False(r.RouteKey(Key.A, false, false));
-        Assert.Equal(new[] { "Terminal", "Palette", "Explorer", "Search", "Modal", "Editor" }, log);
+        Assert.Equal(new[] { "Modal", "Palette", "Terminal", "Explorer", "Search", "Editor" }, log);
     }
 
     [Fact]
-    public void Char_Order_IsPaletteExplorerGuardSearchModalCtrlTerminalEditor()
+    public void Char_Order_IsModalPaletteExplorerGuardSearchCtrlTerminalEditor()
     {
         var (r, _, log) = Build();
         Assert.False(r.RouteChar('a', false));
-        Assert.Equal(new[] { "Palette", "Explorer", "NoDocumentGuard", "Search", "Modal", "CtrlCharGuard", "Terminal", "Editor" }, log);
+        Assert.Equal(new[] { "Modal", "Palette", "Explorer", "NoDocumentGuard", "Search", "CtrlCharGuard", "Terminal", "Editor" }, log);
     }
 
     [Fact]
@@ -59,11 +59,11 @@ public class InputRouterTests
     }
 
     [Theory]
-    [InlineData("Terminal", 1)]
+    [InlineData("Modal", 1)]
     [InlineData("Palette", 2)]
-    [InlineData("Explorer", 3)]
-    [InlineData("Search", 4)]
-    [InlineData("Modal", 5)]
+    [InlineData("Terminal", 3)]
+    [InlineData("Explorer", 4)]
+    [InlineData("Search", 5)]
     [InlineData("Editor", 6)]
     public void Key_StopsAtFirstConsumer(string consumer, int expectedCalls)
     {

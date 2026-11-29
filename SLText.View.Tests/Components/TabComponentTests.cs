@@ -63,6 +63,16 @@ public class TabComponentTests
     }
 
     [Fact]
+    public void HitTest_CloseZone_AccountsForScroll()
+    {
+        var (tabs, _) = Make(10);
+        tabs.ScrollX = 50;
+        // x=70 -> conteúdo em 120 dentro da aba 0 (zona do "×"); sem somar o scroll cairia no corpo da aba.
+        Assert.Equal(new TabHit(0, true), tabs.HitTest(70, 10));
+        Assert.Equal(new TabHit(0, false), tabs.HitTest(20, 10));
+    }
+
+    [Fact]
     public void ApplyScroll_ClampsBetweenZeroAndMax()
     {
         var (tabs, _) = Make(10, 400);

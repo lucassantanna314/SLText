@@ -24,7 +24,8 @@ public sealed class InputTargetSet
 
 /// <summary>
 /// Cadeia de responsabilidade do input. A prioridade é declarada UMA vez, em <see cref="Standard"/>.
-/// A ordem de teclas e a de caracteres diferem de propósito: reproduz o comportamento histórico.
+/// O Modal tem prioridade de teclado/caracteres quando visível, depois a Paleta; o Terminal focado vem
+/// depois da Paleta. A ordem de caracteres difere da de teclas só pelos guardas (sem documento / Ctrl).
 /// </summary>
 public sealed class InputRouter
 {
@@ -40,8 +41,8 @@ public sealed class InputRouter
     }
 
     public static InputRouter Standard(InputTargetSet t) => new(
-        keyChain: new[] { t.Terminal, t.Palette, t.Explorer, t.Search, t.Modal, t.Editor },
-        charChain: new[] { t.Palette, t.Explorer, t.NoDocumentGuard, t.Search, t.Modal, t.CtrlCharGuard, t.Terminal, t.Editor },
+        keyChain: new[] { t.Modal, t.Palette, t.Terminal, t.Explorer, t.Search, t.Editor },
+        charChain: new[] { t.Modal, t.Palette, t.Explorer, t.NoDocumentGuard, t.Search, t.CtrlCharGuard, t.Terminal, t.Editor },
         mouse: new MouseRouter(new[] { t.StatusBar, t.Terminal, t.PaneClickFocus, t.Explorer, t.Tabs, t.Editor }));
 
     public bool RouteKey(Key key, bool ctrl, bool shift, bool alt = false)

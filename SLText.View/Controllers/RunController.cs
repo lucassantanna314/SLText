@@ -11,6 +11,7 @@ namespace SLText.View.Controllers;
 /// <summary>Configurações de execução (F5, seletor, parar) e "run test" pelo gutter.</summary>
 public sealed class RunController : ICommandProvider
 {
+    private const int MaxTargetLookahead = 5;
     private static readonly Regex TestTargetRegex = new(@"(class|void|Task)\s+([\w\d_]+)");
 
     private readonly RunConfigurationScanner _scanner;
@@ -66,8 +67,8 @@ public sealed class RunController : ICommandProvider
         _palette.IsVisible = true;
 
         var runCommands = _configurations.Select(config => new EditorCommand(
-            config.Name,
             "Run Configuration",
+            config.Name,
             () =>
             {
                 _active = config;
@@ -102,9 +103,12 @@ public sealed class RunController : ICommandProvider
     /// <summary>Clique no gutter de um teste: roda `dotnet test` filtrando pelo identificador da linha.</summary>
     private void RunTestAt(int lineNumber)
     {
-        string codeLine = _documents.Active.Buffer.GetLine(lineNumber + 1);
-
-        var match = TestTargetRegex.Match(codeLine);
+        // O alvo (class/void/Task) pode estar na própria linha do atributo ou em uma das seguintes
+        // (outros atributos podem vir entre eles).
+        var buffer = _documents.Active.Buffer;
+        Match match = Match.Empty;
+        for (int i = lineNumber; i < buffer.LineCount && i <= lineNumber + MaxTargetLookahead && !match.Success; i++)
+            match = TestTargetRegex.Match(buffer.GetLine(i));
         if (!match.Success) return;
 
         string identifier = match.Groups[2].Value;
@@ -117,11 +121,21 @@ public sealed class RunController : ICommandProvider
         });
     }
 
-    public async void RunSingle(RunConfiguration config)
+    /// <summary>Dispara a execução sem bloquear a UI; falhas são tratadas dentro da tarefa.</summary>
+    public void RunSingle(RunConfiguration config) => _ = RunSingleAsync(config);
+
+    public async Task RunSingleAsync(RunConfiguration config)
     {
-        _terminal.IsVisible = true;
-        var tab = _terminal.CreateNewTab(config.Name, config.WorkingDirectory);
-        await Task.Delay(_startDelay);  // o shell precisa subir antes de receber o comando
-        tab.Service.SendCommand(config.Command + "\n");
+        try
+        {
+            _terminal.IsVisible = true;
+            var tab = _terminal.CreateNewTab(config.Name, config.WorkingDirectory);
+            await Task.Delay(_startDelay);  // o shell precisa subir antes de receber o comando
+            tab.Service.SendCommand(config.Command + "\n");
+        }
+        catch (Exception)
+        {
+            // Terminal encerrado no meio da execução: nada a enviar.
+        }
     }
 }

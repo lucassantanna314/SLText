@@ -11,14 +11,6 @@ public class TerminalComponentTests : IDisposable
     private readonly FakeProcessRunner _runner = new() { EchoInput = false };
     private readonly TerminalComponent _term;
 
-    static TerminalComponentTests()
-    {
-        // Cada aba de terminal bloqueia 2 threads do pool lendo stdout/stderr; processos de outros testes que
-        // nunca são encerrados podem esgotar o pool e atrasar a entrega de saída (ver ACHADOS T1 #5).
-        ThreadPool.GetMinThreads(out var worker, out var io);
-        ThreadPool.SetMinThreads(Math.Max(worker, 64), io);
-    }
-
     public TerminalComponentTests()
     {
         _term = new TerminalComponent(_runner)
@@ -243,11 +235,13 @@ public class TerminalComponentTests : IDisposable
     }
 
     [Fact]
-    public void KeyDown_WithNoTabs_Throws_Characterization()
+    public void KeyScrollAndSpecialKeys_WithNoTabs_AreNoOps()
     {
-        // Caracterização (ACHADOS T1 #2): sem abas, ActiveTerminal indexa lista vazia.
         _term.CloseTab(0);
-        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => _term.HandleKeyDown("a"));
+        Assert.Null(Record.Exception(() => _term.HandleKeyDown("a")));
+        Assert.Null(Record.Exception(() => _term.HandleKeyDown("\n")));
+        Assert.Null(Record.Exception(() => _term.HandleSpecialKey(Key.Up)));
+        Assert.Null(Record.Exception(() => _term.ApplyScroll(10)));
     }
 
     [Fact]
@@ -300,11 +294,13 @@ public class TerminalComponentTests : IDisposable
     }
 
     [Fact]
-    public void OnMouseDown_FirstFifteenPixelsOfTabBar_StartsResizeInsteadOfTabClick()
+    public void OnMouseDown_UpperTabBar_SelectsTabInsteadOfResizing()
     {
-        // Caracterização: a zona de resize (|y - top| < 15) engole cliques nas abas (ACHADOS T1 #3).
+        NewTab();
         _term.OnMouseDown(10, 100 + 10);
-        Assert.True(_term.IsResizing);
+        Assert.False(_term.IsResizing);
+        _term.HandleKeyDown("a");   // a aba 0 voltou a ser a ativa
+        Assert.Equal(new[] { "a" }, _runner.Processes[0].Written);
     }
 
     [Fact]

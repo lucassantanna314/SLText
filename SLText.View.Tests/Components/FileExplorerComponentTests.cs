@@ -148,26 +148,47 @@ public class FileExplorerComponentTests
     }
 
     [Fact]
-    public void Search_DoesNotLookInsideUnloadedFolders()
+    public void Search_LooksInsideUnloadedFolders_LoadingThemLazily()
     {
-        // Caracterização: o filtro só enxerga filhos já carregados (ver ACHADOS T1 #1).
         var e = Make();
         e.HandleSearchInput("a.cs", false);
-        Assert.Null(e.GetNodeAt(10, RowY(0)));
+        var parent = e.GetNodeAt(10, RowY(0))!;
+        Assert.Equal("src", parent.Name);
+        Assert.Equal("a.cs", e.GetNodeAt(10, RowY(1))!.Name);
+        Assert.Null(e.GetNodeAt(10, RowY(2)));
     }
 
     [Fact]
-    public void Search_InsideLoadedFolder_KeepsParentAndExpandsIt()
+    public void Search_InsideLoadedFolder_KeepsParent_ShowsOnlyMatchingChildren()
     {
         var e = Make();
         e.LoadSubNodes(e.GetNodeAt(10, RowY(0))!);
         e.HandleSearchInput("b.cs", false);
-        var parent = e.GetNodeAt(10, RowY(0))!;
-        Assert.Equal("src", parent.Name);
-        Assert.True(parent.IsExpanded);
-        // Caracterização (ACHADOS T1 #4): a pasta filtrada mostra TODOS os filhos, não só os que casam.
-        Assert.Equal("a.cs", e.GetNodeAt(10, RowY(1))!.Name);
-        Assert.Equal("b.cs", e.GetNodeAt(10, RowY(2))!.Name);
+        Assert.Equal("src", e.GetNodeAt(10, RowY(0))!.Name);
+        Assert.Equal("b.cs", e.GetNodeAt(10, RowY(1))!.Name);
+        Assert.Null(e.GetNodeAt(10, RowY(2)));
+    }
+
+    [Fact]
+    public void Search_FolderMatchingByNameOnly_DoesNotShowAllItsChildren()
+    {
+        var e = Make();
+        e.HandleSearchInput("src", false);
+        Assert.Equal("src", e.GetNodeAt(10, RowY(0))!.Name);
+        Assert.Null(e.GetNodeAt(10, RowY(1)));
+    }
+
+    [Fact]
+    public void Search_DoesNotChangeIsExpanded_AndClearingRestoresUserState()
+    {
+        var e = Make();
+        var src = e.GetNodeAt(10, RowY(0))!;
+        Assert.False(src.IsExpanded);
+        e.HandleSearchInput("b.cs", false);
+        Assert.False(src.IsExpanded);
+        e.ClearSearch();
+        Assert.False(src.IsExpanded);
+        Assert.Equal("readme.md", e.GetNodeAt(10, RowY(1))!.Name);   // pasta continua fechada
     }
 
     [Fact]
@@ -317,33 +338,42 @@ public class FileExplorerComponentTests
 public class FileTreeFilterTests
 {
     [Fact]
-    public void Filter_KeepsMatchingNames_AndDropsOthers()
+    public void Apply_KeepsMatchingNames_AndDropsOthers()
     {
         var fs = new FakeFileSystem().AddDirectory("/r").AddFile("/r/a.cs").AddFile("/r/b.txt");
         var nodes = new List<FileNode> { new("/r/a.cs", fs), new("/r/b.txt", fs) };
-        var result = FileTreeFilter.Filter(nodes, "cs");
-        Assert.Single(result);
-        Assert.Equal("a.cs", result[0].Name);
+        var f = new FileTreeFilter();
+        f.Apply(nodes, "cs");
+        Assert.Equal("a.cs", Assert.Single(f.Roots(nodes)).Name);
     }
 
     [Fact]
-    public void Filter_FolderWithMatchingChild_IsKeptAndExpanded()
+    public void Apply_FolderWithMatchingChild_IsOpenByFilter_WithoutMutatingIsExpanded()
     {
-        var fs = new FakeFileSystem().AddDirectory("/r").AddDirectory("/r/d").AddFile("/r/d/x.cs");
+        var fs = new FakeFileSystem().AddDirectory("/r").AddDirectory("/r/d").AddFile("/r/d/x.cs").AddFile("/r/d/y.txt");
         var dir = new FileNode("/r/d", fs);
         dir.Children.Add(new FileNode("/r/d/x.cs", fs, 1));
-        var result = FileTreeFilter.Filter(new List<FileNode> { dir }, "x.cs");
-        Assert.Single(result);
-        Assert.True(dir.IsExpanded);
+        dir.Children.Add(new FileNode("/r/d/y.txt", fs, 1));
+        var nodes = new List<FileNode> { dir };
+        var f = new FileTreeFilter();
+        f.Apply(nodes, "x.cs");
+        Assert.Single(f.Roots(nodes));
+        Assert.True(f.IsOpen(dir));
+        Assert.False(dir.IsExpanded);
+        Assert.Equal("x.cs", Assert.Single(f.Children(dir)).Name);
+        f.Clear();
+        Assert.False(f.IsOpen(dir));
     }
 
     [Fact]
-    public void Filter_FolderMatchingByNameOnly_IsNotExpanded()
+    public void Apply_FolderMatchingByNameOnly_IsNotOpen()
     {
         var fs = new FakeFileSystem().AddDirectory("/r").AddDirectory("/r/docs");
         var dir = new FileNode("/r/docs", fs);
-        var result = FileTreeFilter.Filter(new List<FileNode> { dir }, "doc");
-        Assert.Single(result);
-        Assert.False(dir.IsExpanded);
+        var nodes = new List<FileNode> { dir };
+        var f = new FileTreeFilter();
+        f.Apply(nodes, "doc");
+        Assert.Single(f.Roots(nodes));
+        Assert.False(f.IsOpen(dir));
     }
 }

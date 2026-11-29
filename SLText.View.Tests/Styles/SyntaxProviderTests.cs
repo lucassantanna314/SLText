@@ -112,8 +112,8 @@ public class SyntaxProviderTests
 
     // --- CSS ---
     [Fact] public void Css_Property() => Assert.True(Has("a.css", "color: red;", "color", T.Keyword));
-    // Caracterizacao: o valor casa com o espaco inicial (lookbehind ":\s*" nao consome o espaco).
-    [Fact] public void Css_Value_IncludesLeadingSpace() => Assert.True(Has("a.css", "color: red;", " red", T.String));
+    [Fact] public void Css_Value_ExcludesLeadingSpace() => Assert.True(Has("a.css", "color: red;", "red", T.String));
+    [Fact] public void Css_Value_DoesNotColorTheLeadingSpace() => Assert.False(Has("a.css", "color: red;", " red", T.String));
     [Fact] public void Css_Selector() => Assert.True(Has("a.css", ".box { }", ".box", T.Method));
     [Fact] public void Css_Comment() => Assert.True(Has("a.css", "/* x */", "/* x */", T.Comment));
 
@@ -124,13 +124,12 @@ public class SyntaxProviderTests
     [Fact] public void GCode_ParenComment() => Assert.True(Has("a.tap", "(start) G0", "(start)", T.Comment));
     [Fact] public void GCode_SemicolonComment() => Assert.True(Has("a.gcode", "G0 ; go", "; go", T.Comment));
 
-    // Caracterizacao (ver ACHADOS T2): a regra de comentario de HTML/XML tem padrao vazio.
     [Theory]
     [InlineData("a.html")] [InlineData("a.xml")]
-    public void MarkupComment_RuleHasEmptyPattern_SoCommentsAreNotHighlighted(string file)
+    public void MarkupComment_IsHighlighted(string file)
     {
         var rules = P.GetRulesForFile(file, T);
-        Assert.Contains(rules, r => r.pattern == "" && r.color == T.Comment);
-        Assert.False(Has(file, "<!-- c -->", "<!-- c -->", T.Comment));
+        Assert.DoesNotContain(rules, r => r.pattern == "");
+        Assert.True(Has(file, "<!-- c -->", "<!-- c -->", T.Comment));
     }
 }

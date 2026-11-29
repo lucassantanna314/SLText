@@ -8,7 +8,7 @@ public static class SharedRules
     {
         ( @"/\*.*?\*/", theme => theme.Comment ),
         ( @"\b[a-zA-Z-]+\b(?=\s*:)", theme => theme.Keyword ),
-        ( @"(?<=:\s*)[^;{}]+", theme => theme.String ),        
+        ( @"(?<=:\s*)[^;{}\s][^;{}]*", theme => theme.String ),        
         ( @"[.#][a-zA-Z0-9_-]+", theme => theme.Method )      
     };
     

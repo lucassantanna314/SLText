@@ -30,11 +30,12 @@ public class KeyboardMapperTests
     }
 
     [Fact]
-    public void Normalize_OtherDigits_AreNotNormalized_PreservedQuirk()
+    public void Normalize_AllDigitsAndKeypadEnter_AreNormalized()
     {
-        // Só 0 e 1 são normalizados; "Number2" fica como o nome do enum (comportamento atual).
-        Assert.Equal("Number2", KeyboardMapper.Normalize(Key.Number2));
-        Assert.Equal("Keypad5", KeyboardMapper.Normalize(Key.Keypad5));
+        Assert.Equal("2", KeyboardMapper.Normalize(Key.Number2));
+        Assert.Equal("5", KeyboardMapper.Normalize(Key.Keypad5));
+        Assert.Equal("9", KeyboardMapper.Normalize(Key.Number9));
+        Assert.Equal("Enter", KeyboardMapper.Normalize(Key.KeypadEnter));
     }
 
     [Theory]

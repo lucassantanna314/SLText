@@ -8,14 +8,14 @@ public class TerminalOutputParserTests
     private static TerminalInstance Term() => new("t", new FakeProcessRunner()) { InitialCleanupDone = true };
 
     [Fact]
-    public void Append_BeforeFirstPrompt_DropsBanner_ThenKeepsFromDollarOn()
+    public void Append_BeforeFirstPrompt_DropsBanner_ButKeepsPromptLine()
     {
-        // Caracterização: fora do Windows, tudo antes do primeiro '$'/'#' é descartado.
+        // O ruído antes do primeiro '$'/'#' é descartado, mas a linha do prompt é preservada.
         var t = new TerminalInstance("t", new FakeProcessRunner());
         TerminalOutputParser.Append(t, "banner\nmotd\n");
         Assert.Empty(t.OutputLines);
         TerminalOutputParser.Append(t, "user@h:~$ ");
-        Assert.Equal("$ ", t.OutputLines[^1]); // o texto antes do "$" também se perde
+        Assert.Equal("user@h:~$ ", t.OutputLines[^1]);
         Assert.True(t.InitialCleanupDone);
     }
 
