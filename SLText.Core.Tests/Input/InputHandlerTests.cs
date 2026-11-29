@@ -1,5 +1,6 @@
 using SLText.Core.Documents;
 using SLText.Core.Engine;
+using SLText.Core.Input;
 using SLText.Core.Interfaces;
 using SLText.Testing.Builders;
 using SLText.Testing.Fakes;
@@ -34,20 +35,28 @@ public sealed class InputHandlerTests
             Docs.Add(new EditorDocument(TextBufferBuilder.With(text)));
             Input = new InputHandler(Docs, Dialog, Fs, Clip,
                 (p, o) => FileActions.Add((p, o)), () => SearchCalls++);
-            Input.OnTabCloseRequested += () => Events.Add("close");
-            Input.OnNextTabRequested += () => Events.Add("next");
-            Input.OnPreviousTabRequested += () => Events.Add("prev");
-            Input.OnToggleExplorerRequested += () => Events.Add("explorer");
-            Input.OnOpenFolderRequested += () => Events.Add("openfolder");
-            Input.OnFocusExplorerSearchRequested += () => Events.Add("explorersearch");
-            Input.OnThemeToggleRequested += () => Events.Add("theme");
-            Input.OnNewTerminalTabRequested += () => Events.Add("terminal");
-            Input.OnTerminalInterruptRequested += () => Events.Add("interrupt");
-            Input.OnRunConfigurationSelectorRequested += () => Events.Add("runselect");
-            Input.OnRunRequested += () => Events.Add("run");
-            Input.OnStopRequested += () => Events.Add("stop");
-            Input.OnZoomRequested += Zooms.Add;
-            Input.OnScrollRequested += (x, y) => Scrolls.Add((x, y));
+            RegisterViewCommands();
+            Input.Zoom.ZoomRequested += Zooms.Add;
+            Input.Zoom.ScrollRequested += (x, y) => Scrolls.Add((x, y));
+        }
+
+        /// <summary>Reproduz o registro que a View faz (o Core não conhece explorer/terminal/tema).</summary>
+        private void RegisterViewCommands()
+        {
+            void Reg(string cat, string name, string chord, string ev, bool palette = true) =>
+                Input.Commands.Register(new EditorCommand(cat, name, () => Events.Add(ev), KeyChord.Parse(chord), palette));
+            Reg("File", "Open Folder", "Ctrl+Shift+O", "openfolder");
+            Reg("View", "Toggle Explorer", "Ctrl+B", "explorer");
+            Reg("View", "Toggle Terminal", "Ctrl+Shift+T", "terminal");
+            Reg("View", "Toggle Light/Dark Theme", "Ctrl+T", "theme");
+            Reg("Search", "Focus Explorer Search", "Ctrl+Shift+F", "explorersearch");
+            Reg("Tabs", "Close Tab", "Ctrl+W", "close");
+            Reg("Tabs", "Next Tab", "Ctrl+Tab", "next");
+            Reg("Tabs", "Previous Tab", "Ctrl+Shift+Tab", "prev");
+            Reg("Terminal", "Interrupt Terminal", "Ctrl+Shift+C", "interrupt", palette: false);
+            Reg("Run", "Run Configuration", "F5", "run");
+            Reg("Run", "Select Run Template...", "Ctrl+F5", "runselect");
+            Reg("Run", "Stop Execution", "Ctrl+Shift+F5", "stop");
         }
 
         public void Type(string s) { foreach (var c in s) Input.HandleTextInput(c); }
@@ -404,7 +413,7 @@ public sealed class InputHandlerTests
         Assert.Equal("aef", h.Text);
 
         h.Cursor.SetPosition(0, 3);
-        h.Input.GetRegisteredCommands().Single(c => c.Name == "Paste").Action();
+        h.Input.Commands.PaletteCommands.Single(c => c.Name == "Paste").Action();
         Assert.Equal("aefbcd", h.Text);
     }
 
@@ -412,7 +421,7 @@ public sealed class InputHandlerTests
     public void PasteCommand_WithEmptyOrNullClipboard_DoesNothing()
     {
         var h = new Harness("ab");
-        var paste = h.Input.GetRegisteredCommands().Single(c => c.Name == "Paste");
+        var paste = h.Input.Commands.PaletteCommands.Single(c => c.Name == "Paste");
         h.Clip.Text = null;
         paste.Action();
         h.Clip.Text = "";
@@ -669,7 +678,7 @@ public sealed class InputHandlerTests
     [Fact]
     public void GetRegisteredCommands_ListsAllPaletteEntriesWithShortcuts()
     {
-        var cmds = new Harness("").Input.GetRegisteredCommands();
+        var cmds = new Harness("").Input.Commands.PaletteCommands;
         var names = cmds.Select(c => c.FullName).ToList();
 
         Assert.Equal(names.Count, names.Distinct().Count());
@@ -695,26 +704,27 @@ public sealed class InputHandlerTests
     public void PaletteCommands_ExecuteTheirActions()
     {
         var h = new Harness("a\nb");
-        var cmds = h.Input.GetRegisteredCommands();
+        var cmds = h.Input.Commands.PaletteCommands;
         void Run(string name) => cmds.Single(c => c.Name == name).Action();
 
         Run("Toggle Explorer"); Run("Zoom In"); Run("Zoom Out"); Run("Reset Zoom");
         Run("Run Configuration"); Run("Stop Execution"); Run("Find in File");
         Assert.Equal(new[] { "explorer", "run", "stop" }, h.Events);
-        Assert.Equal(new[] { 1f, -1f, 0f }, h.Zooms);
+        // "Reset Zoom" agora reseta de verdade via IZoomable (antes disparava zoom 0, um no-op); sem alvo nada ocorre.
+        Assert.Equal(new[] { 1f, -1f }, h.Zooms);
         Assert.Equal(1, h.SearchCalls);
 
-        // Achado: "Duplicate Line" da paleta executa o comando direto (sem UndoManager), logo Undo nao o desfaz.
+        // R3: comandos desfazíveis da paleta passam pelo UndoManager (antes "Duplicate Line" não era desfeito).
         Run("Duplicate Line");
         Assert.Equal("a\na\nb", h.Text);
         Run("Undo");
+        Assert.Equal("a\nb", h.Text);
+        Run("Redo");
         Assert.Equal("a\na\nb", h.Text);
-        h.Key("D", ctrl: true);              // pelo atalho e undoable
+        h.Key("D", ctrl: true);
         Assert.Equal("a\na\na\nb", h.Text);
         Run("Undo");
         Assert.Equal("a\na\nb", h.Text);
-        Run("Redo");
-        Assert.Equal("a\na\na\nb", h.Text);
         Run("Select All");
         Assert.True(h.Cursor.HasSelection);
     }

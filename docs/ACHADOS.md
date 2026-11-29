@@ -61,3 +61,15 @@ Busca/performance do buffer. Criado `SLText.Core/Editing/SearchSession.cs` (term
 1. F1a #1 (`FindNext`, `limit` nao usada, wrap): corrigido; a variavel foi removida e o wrap devolve a primeira ocorrencia do documento que comeca antes do ponto de partida.
 2. F1a #2 (`startLine >= LineCount` lancava): corrigido; linha fora do buffer recomeca do inicio (negativa vira 0,0). Teste de caracterizacao `FindNext_StartLineBeyondBuffer_Throws` atualizado para `..._DoesNotThrow`.
 3. Pendente (V4): `WindowManager` ainda tem logica propria de busca (linhas ~305, 759-782) e `EditorComponent.cs:197` usa `SearchAll`; unificar com `SearchSession` na V4. `TextBuffer.GetLines()/GetLine()` ainda alocam strings (usados pela View/renderer).
+
+## R3
+
+Input, atalhos e paleta (`KeyChord`, `CommandRegistry`, `ShortcutMap`, `TypingSession`, `ClipboardOperations`, `ZoomController`, `LastDirectory`; `InputHandler` virou fachada de ~80 linhas).
+
+1. Mudanca de comportamento (F1c #2): comandos desfaziveis ("Duplicate Line", "Delete Line") executados pela paleta agora passam pelo `UndoManager` e finalizam a digitacao pendente antes (o registro executa `Undoable` via executor unico).
+2. Mudanca de comportamento: "Reset Zoom" da paleta disparava `OnZoomRequested(0)` (no-op na View, `FontSize += 0`); agora chama `ZoomController.Reset()` (mesmo efeito do Ctrl+0: `ResetZoomCommand`, fonte 16). Sem `IZoomable` registrado nada acontece.
+3. Ctrl+C / Ctrl+V tambem estao registrados como chords no Core (Copy/Paste); a View continua interceptando-os antes de `HandleShortcut` (precisa marcar `IsDirty` ao colar), entao o caminho real nao mudou.
+4. Ordem da paleta mudou: comandos do Core primeiro, depois os registrados pela View (Open Folder, Toggle Explorer/Terminal/Theme, abas, Run). Mesmos 27 itens/atalhos. "Interrupt Terminal" (Ctrl+Shift+C) fica fora da paleta, como antes.
+5. `EditorCommand` continua no namespace `SLText.Core.Engine` (`Core/Engine/EditorCommand.cs`) para nao tocar `CommandPaletteComponent` (V1); pode ser movido para `Core/Input` depois.
+6. Os `*_Bug` de MoveWordLeft/DeleteWordLeft foram preservados (a unificacao em `MoveWordCommand`/`DeleteRangeCommand` nao exigiu corrigi-los).
+7. Pendente para a View: `WindowManager.RegisterViewCommands` e provisorio (V4 deve mover para um controller); zoom/scroll agora via `_inputHandler.Zoom.{ZoomRequested,ScrollRequested}`.
