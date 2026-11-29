@@ -19,6 +19,10 @@ public class TerminalInstance
     public string PendingPromptLine { get; set; } = "";
     public bool IsInEscape { get; set; } = false;
     public bool IsInOsc { get; set; } = false;
+    /// <summary>Parâmetros da sequência ESC iniciada (ex.: "[" + "3" de ESC[3D) até o caractere final.</summary>
+    public string EscapeBuffer { get; set; } = "";
+    /// <summary>Coluna do cursor na última linha; -1 = no fim do texto (o texto novo é anexado).</summary>
+    public int CursorColumn { get; set; } = -1;
 
     public TerminalInstance(string title, IProcessRunner runner, TerminalService? service = null, IFileSystem? fileSystem = null)
     {

@@ -66,6 +66,10 @@ public class TerminalComponent : IComponent, IThemeable
                     existing.Service.Restart(workingDirectory ?? _currentWorkingDirectory);
                     existing.InitialCleanupDone = false;
                     existing.PendingPromptLine = "";
+                    existing.CursorColumn = -1;
+                    existing.IsInEscape = false;
+                    existing.IsInOsc = false;
+                    existing.EscapeBuffer = "";
                     existing.LastDataReceived = DateTime.MinValue; 
                     return existing;
                 }
