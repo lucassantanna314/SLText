@@ -13,12 +13,16 @@ public sealed class TestApp
     public FakeProcessRunner Processes { get; } = new();
     public EditorApp App { get; private set; } = null!;
 
+    /// <summary>Apps criados no teste corrente; <see cref="ShutdownTerminalsAfterTestAttribute"/> os encerra.</summary>
+    internal static readonly List<TestApp> Created = new();
+
     public static TestApp Create(string? fileToOpen = null, Action<TestApp>? arrange = null)
     {
         var t = new TestApp();
         arrange?.Invoke(t);
         t.App = CompositionRoot.Create(fileToOpen,
             new PlatformServices(t.Fs, t.Dialogs, t.Clipboard, t.Processes));
+        lock (Created) Created.Add(t);
         return t;
     }
 }
