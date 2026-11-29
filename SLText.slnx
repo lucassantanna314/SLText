@@ -1,4 +1,7 @@
 <Solution>
+  <Project Path="SLText.Core.Tests/SLText.Core.Tests.csproj" />
   <Project Path="SLText.Core/SLText.Core.csproj" />
+  <Project Path="SLText.Testing/SLText.Testing.csproj" />
+  <Project Path="SLText.View.Tests/SLText.View.Tests.csproj" />
   <Project Path="SLText.View/SLText.View.csproj" />
 </Solution>
