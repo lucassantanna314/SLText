@@ -86,3 +86,15 @@ Controllers e composicao (`DocumentController`, `DocumentViewSync`, `SearchContr
 6. Preservado: troca de tema nao recalcula as regras de sintaxe do editor (cores de sintaxe so mudam ao trocar de aba/arquivo).
 7. `PaintCache.Shared` continua estatico e NAO e thread-safe: testes que montam componentes em paralelo falham com `Dictionary` corrompido; `SLText.View.Tests/Composition/AssemblyParallelism.cs` desliga a paralelizacao do assembly. Injetar `PaintCache` (ou torna-lo thread-safe) fica para depois (~30 pontos de uso).
 8. `FileExplorerComponent`/`TerminalComponent`/`EditorComponent` estavam acima de 400 linhas; foram extraidos `FileTreeFilter`, `TerminalInstance`, `TerminalOutputParser`, `TerminalTabBar` e `Canvas/SelectionRenderer` (sem mudanca de logica). `EditorComponent` fica em 399 linhas: proxima extracao natural e a logica de scrollbars.
+
+## T1
+
+Testes de componentes da View (`SLText.View.Tests/Components`): Tab, StatusBar, Paleta, Search, Modal, FileExplorer/FileTreeFilter, Terminal/TerminalInstance/TerminalOutputParser, com render raster (`SKBitmap`) e checagem Light vs Dark. Nenhum codigo de producao alterado; os itens abaixo estao fixados como testes de caracterizacao.
+
+1. `FileTreeFilter.Filter` / `FileExplorerComponent`: a busca so enxerga filhos de pastas ja carregadas (expandidas alguma vez); arquivos dentro de pasta nunca aberta nao aparecem no filtro. Sugestao: busca recursiva no `IFileSystem` ou carregar filhos sob demanda.
+2. `TerminalComponent.HandleKeyDown/HandleSpecialKey/ApplyScroll`: depois de fechar a ultima aba, `ActiveTerminal` indexa lista vazia e lanca `ArgumentOutOfRangeException` (so `Render` e `InterruptActiveTerminal` checam). Sugestao: guardar `_terminals.Count == 0` nesses metodos.
+3. `TerminalComponent.OnMouseDown`: a zona de resize (`|y - Top| < 15`) vem antes do teste de abas (altura 35), entao cliques nos 15 px superiores das abas iniciam resize em vez de selecionar/fechar. O codigo morto `Math.Abs(y - Top) < 5` no fim nunca executa.
+4. `FileExplorerComponent`: com busca ativa, uma pasta que casa por causa de um filho mostra TODOS os filhos (o filtro nao poda `Children`; `FindNodeRecursive`/`RenderNode` percorrem `node.Children`). Alem disso `FileTreeFilter` muta `IsExpanded = true` e nao restaura ao limpar a busca.
+5. `TerminalOutputParser`: fora do Windows toda saida antes do primeiro `$`/`#` e descartada, inclusive o texto do prompt que precede o `$` (`user@h:~$ ` vira `$ `). Teste de saida via `FakeProcessRunner` precisa comecar com `$`.
+6. Testabilidade: `TerminalService.ReadStream` usa `Task.Run` bloqueante (2 threads do pool por aba) e `FakeShellProcess` so libera no `Kill`; processos de outros testes que nunca sao encerrados esgotavam o pool e faziam a entrega de saida passar de 5 s. O teste de terminal eleva `ThreadPool.SetMinThreads`. Sugestao: `TaskCreationOptions.LongRunning` no servico.
+7. `ModalComponent.HandleClick` fora dos botoes consome o clique e mantem o modal aberto (intencional, fixado). `FileExplorerComponent.OnMouseDown` calcula a area das barras de rolagem sobre `_rootNodes`, ignorando a lista filtrada.
