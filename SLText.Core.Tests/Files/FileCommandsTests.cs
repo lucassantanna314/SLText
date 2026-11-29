@@ -30,6 +30,45 @@ public sealed class FileCommandsTests
     }
 
     [Fact]
+    public void SaveAs_WithExistingPath_AsksDialogAndWritesToNewPath()
+    {
+        var oldPath = _dir + "/a.txt";
+        var newPath = _dir + "/b.txt";
+        var dialog = new FakeDialogService().EnqueueSaveFile(newPath);
+        var saved = new List<string>();
+        var cmd = new SaveFileCommand(dialog, _fs, TextBufferBuilder.With("conteudo"), saved.Add, () => "/outra", saveAs: true);
+        cmd.SetPath(oldPath);
+        cmd.Execute();
+
+        Assert.Single(dialog.SaveFileCalls);
+        Assert.Equal(_dir, dialog.SaveFileCalls[0].DefaultDirectory);   // abre na pasta do arquivo atual
+        Assert.Equal("conteudo", _fs.ReadAllText(newPath));
+        Assert.False(_fs.FileExists(oldPath));                          // o arquivo original não é tocado
+        Assert.Equal(new[] { newPath }, saved);
+    }
+
+    [Fact]
+    public void SaveAs_WithoutPath_UsesLastDirectory()
+    {
+        var dialog = new FakeDialogService().EnqueueSaveFile(_dir + "/n.txt");
+        new SaveFileCommand(dialog, _fs, TextBufferBuilder.With("x"), _ => { }, () => "/ultima", saveAs: true).Execute();
+        Assert.Equal("/ultima", dialog.SaveFileCalls[0].DefaultDirectory);
+    }
+
+    [Fact]
+    public void SaveAs_DialogCancelled_WritesNothingAndKeepsDocumentUntouched()
+    {
+        var dialog = new FakeDialogService().EnqueueSaveFile(null);
+        var saved = new List<string>();
+        var cmd = new SaveFileCommand(dialog, _fs, TextBufferBuilder.With("x"), saved.Add, () => _dir, saveAs: true);
+        cmd.SetPath(_dir + "/a.txt");
+        cmd.Execute();
+
+        Assert.Empty(saved);
+        Assert.Empty(_fs.Files);
+    }
+
+    [Fact]
     public void Save_DialogCancelled_WritesNothingAndNoCallback()
     {
         var dialog = new FakeDialogService().EnqueueSaveFile(null);

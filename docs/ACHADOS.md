@@ -8,7 +8,6 @@ foram corrigidos; o log detalhado de cada fase (F1a–T3, correções) está no 
 
 - **Colunas em UTF-16:** emoji/surrogates ocupam 2 colunas no cursor e o Backspace pode apagar só metade.
   Corrigir exige mudar o modelo do buffer (grapheme/rune).
-- **"Salvar como":** não existe (feature nova). Falha de escrita já avisa o usuário.
 - **`BlockAnalyzer`:** strings multilinha (verbatim, raw, template) ainda contam chaves.
 - **Terminal:** shell fixo (`/bin/bash` no Linux, `powershell.exe` no Windows).
 

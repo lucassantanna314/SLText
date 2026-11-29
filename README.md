@@ -110,6 +110,7 @@ Ctrl + N	Criar um Novo Arquivo (limpa o buffer e reseta o desfazer).
 Ctrl + O	Abrir um arquivo existente do disco.
 
 Ctrl + S	Salvar as alterações no arquivo atual.
+Ctrl + Shift + S	Salvar como (escolher um novo arquivo/local).
 
 ✏️ Edição e Seleção
 

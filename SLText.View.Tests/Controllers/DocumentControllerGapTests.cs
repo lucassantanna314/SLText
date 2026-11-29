@@ -92,6 +92,47 @@ public class DocumentControllerGapTests
     }
 
     [Fact]
+    public void SaveAs_DocumentWithPath_WritesCopyAndSwitchesDocumentToNewPath()
+    {
+        var t = Make(x => x.Fs.AddFile("/p/a.cs", "A"));
+        t.Dialogs.EnqueueSaveFile("/p/b.cs");
+        var app = t.App;
+        app.DocumentController.Open("/p/a.cs");
+        app.Type("z");
+
+        app.Key(Key.S, ctrl: true, shift: true);
+
+        Assert.Single(t.Dialogs.SaveFileCalls);
+        Assert.Equal("/p", t.Dialogs.SaveFileCalls[0].DefaultDirectory);
+        Assert.Equal("zA", t.Fs.Files["/p/b.cs"]);
+        Assert.Equal("A", t.Fs.Files["/p/a.cs"]);                    // original intacto
+        Assert.Equal("/p/b.cs", app.Documents.Active.FilePath);
+        Assert.False(app.Documents.Active.IsDirty);
+
+        app.Type("y");
+        app.Key(Key.S, ctrl: true);                                  // Ctrl+S agora grava no novo caminho
+        Assert.Single(t.Dialogs.SaveFileCalls);
+        Assert.Equal("zyA", t.Fs.Files["/p/b.cs"]);
+        Assert.Equal("A", t.Fs.Files["/p/a.cs"]);
+    }
+
+    [Fact]
+    public void SaveAs_Cancelled_KeepsPathAndDirty()
+    {
+        var t = Make(x => x.Fs.AddFile("/p/a.cs", "A"));
+        t.Dialogs.EnqueueSaveFile(null);
+        var app = t.App;
+        app.DocumentController.Open("/p/a.cs");
+        app.Type("z");
+
+        app.Key(Key.S, ctrl: true, shift: true);
+
+        Assert.Equal("/p/a.cs", app.Documents.Active.FilePath);
+        Assert.True(app.Documents.Active.IsDirty);
+        Assert.Equal("A", t.Fs.Files["/p/a.cs"]);
+    }
+
+    [Fact]
     public void Save_NewDocument_ThenSecondSave_DoesNotAskAgain()
     {
         var t = Make();

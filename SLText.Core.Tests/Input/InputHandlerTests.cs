@@ -719,7 +719,7 @@ public sealed class InputHandlerTests
         Assert.Equal(names.Count, names.Distinct().Count());
         foreach (var expected in new[]
         {
-            "File: New File", "File: Open File", "File: Open Folder", "File: Save",
+            "File: New File", "File: Open File", "File: Open Folder", "File: Save", "File: Save As",
             "Edit: Undo", "Edit: Redo", "Edit: Copy", "Edit: Cut", "Edit: Paste",
             "Edit: Duplicate Line", "Edit: Delete Line",
             "View: Toggle Explorer", "View: Zoom In", "View: Zoom Out", "View: Reset Zoom",
@@ -730,7 +730,7 @@ public sealed class InputHandlerTests
             "Run: Run Configuration", "Run: Select Run Template...", "Run: Stop Execution",
         })
             Assert.Contains(expected, names);
-        Assert.Equal(27, cmds.Count);
+        Assert.Equal(28, cmds.Count);
         Assert.Equal("Ctrl+Shift+K", cmds.Single(c => c.Name == "Delete Line").Shortcut);
         Assert.All(cmds, c => Assert.False(string.IsNullOrEmpty(c.Shortcut)));
     }

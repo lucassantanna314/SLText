@@ -12,14 +12,16 @@ public class SaveFileCommand : ICommand
     private readonly Action<string> _onSuccess;
     private string? _currentPath;
     private readonly Func<string> _getLastDirectory;
+    private readonly bool _saveAs;
 
-    public SaveFileCommand(IDialogService dialogs, IFileSystem fileSystem, TextBuffer buffer, Action<string> onSuccess, Func<string> getLastDir)
+    public SaveFileCommand(IDialogService dialogs, IFileSystem fileSystem, TextBuffer buffer, Action<string> onSuccess, Func<string> getLastDir, bool saveAs = false)
     {
         _dialogService = dialogs;
         _fileSystem = fileSystem;
         _buffer = buffer;
         _onSuccess = onSuccess;
         _getLastDirectory = getLastDir;
+        _saveAs = saveAs;
     }
     
     public void SetPath(string path)
@@ -29,12 +31,14 @@ public class SaveFileCommand : ICommand
 
     public void Execute()
     {
-        string? path = _currentPath;
+        string? path = _saveAs ? null : _currentPath;
 
         if (string.IsNullOrEmpty(path))
         {
             string filter = "txt,cs,html,htm,css,js,razor,rhex,json";
-            path = _dialogService.SaveFile(filter, _getLastDirectory());
+            // "Salvar como" abre na pasta do arquivo atual, se houver.
+            string? currentDir = _saveAs && !string.IsNullOrEmpty(_currentPath) ? Path.GetDirectoryName(_currentPath) : null;
+            path = _dialogService.SaveFile(filter, string.IsNullOrEmpty(currentDir) ? _getLastDirectory() : currentDir);
         }
 
         if (path != null)

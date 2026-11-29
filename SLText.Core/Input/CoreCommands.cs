@@ -18,10 +18,10 @@ public static class CoreCommands
         var buffer = () => docs.Active.Buffer;
         KeyChord K(string text) => KeyChord.Parse(text);
 
-        SaveFileCommand CreateSave()
+        SaveFileCommand CreateSave(bool saveAs = false)
         {
             var doc = docs.Active;
-            var save = new SaveFileCommand(dialogs, fs, doc.Buffer, path => onFileAction(path, false), () => last.Path);
+            var save = new SaveFileCommand(dialogs, fs, doc.Buffer, path => onFileAction(path, false), () => last.Path, saveAs);
             if (doc.FilePath != null) save.SetPath(doc.FilePath);
             return save;
         }
@@ -31,6 +31,7 @@ public static class CoreCommands
         reg.Register(new EditorCommand("File", "Open File",
             () => new OpenFileCommand(dialogs, (p, opening) => onFileAction(p, opening), () => last.Path).Execute(), K("Ctrl+O")));
         reg.Register(new EditorCommand("File", "Save", () => CreateSave().Execute(), K("Ctrl+S")));
+        reg.Register(new EditorCommand("File", "Save As", () => CreateSave(saveAs: true).Execute(), K("Ctrl+Shift+S")));
 
         // edição
         reg.Register(new EditorCommand("Edit", "Undo", () => { finishTyping(); docs.Active.Undo.Undo(); }, K("Ctrl+Z")));
