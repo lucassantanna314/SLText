@@ -192,6 +192,21 @@ public class FileExplorerComponentTests
     }
 
     [Fact]
+    public void Search_ScrolledDownInBigFolder_ResetsScrollSoResultsAreVisible()
+    {
+        var fs = Fs();
+        for (int i = 0; i < 200; i++) fs.AddFile(P($"file{i:000}.txt"));
+        var e = Make(fs, height: 300);
+        e.ApplyScroll(0, 100000);                 // rola até o fim da lista grande
+        Assert.True(e.ScrollY > 0);
+
+        e.HandleSearchInput("zeta", false);       // poucos resultados: devem aparecer no topo
+
+        Assert.Equal(0, e.ScrollY);
+        Assert.Equal("zeta.txt", e.GetNodeAt(10, RowY(0))!.Name);
+    }
+
+    [Fact]
     public void ClearSearch_ResetsTextFocusAndScroll()
     {
         var e = Make();

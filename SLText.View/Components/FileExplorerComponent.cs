@@ -50,6 +50,9 @@ public class FileExplorerComponent : IComponent, IThemeable
     {
         _search.Apply(text, backspace);
         ApplyFilter();
+        // O filtro muda a altura da lista: sem voltar ao topo, os resultados podem ficar acima da área visível.
+        _scrollY = 0;
+        _scrollX = 0;
     }
     
     private void ApplyFilter()
