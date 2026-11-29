@@ -20,9 +20,9 @@ public class TerminalInstance
     public bool IsInEscape { get; set; } = false;
     public bool IsInOsc { get; set; } = false;
 
-    public TerminalInstance(string title, IProcessRunner runner)
+    public TerminalInstance(string title, IProcessRunner runner, TerminalService? service = null, IFileSystem? fileSystem = null)
     {
         Title = title;
-        Service = new TerminalService(runner);
+        Service = service ?? new TerminalService(runner, fileSystem);
     }
 }

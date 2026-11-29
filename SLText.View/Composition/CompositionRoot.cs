@@ -75,7 +75,7 @@ public static class CompositionRoot
         input.AddEditorShortcuts(editor);
         var statusBar = new StatusBarComponent(documents, editor);
         var tabs = new TabComponent(documents);
-        var terminal = new TerminalComponent(services.Processes);
+        var terminal = new TerminalComponent(services.Processes, services.FileSystem);
         var explorer = new FileExplorerComponent(services.FileSystem);
         var palette = new CommandPaletteComponent();
         var search = new SearchComponent();

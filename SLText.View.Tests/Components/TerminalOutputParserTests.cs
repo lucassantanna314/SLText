@@ -1,3 +1,4 @@
+using SLText.Core.Engine;
 using SLText.Testing.Fakes;
 using SLText.View.Components;
 
@@ -17,6 +18,23 @@ public class TerminalOutputParserTests
         TerminalOutputParser.Append(t, "user@h:~$ ");
         Assert.Equal("user@h:~$ ", t.OutputLines[^1]);
         Assert.True(t.InitialCleanupDone);
+    }
+
+    [Fact]
+    public void Append_NonBashShell_KeepsAllOutput_EvenWithoutDollarPrompt()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        // zsh/fish terminam o prompt com '%'/'>': sem '$'/'#' o filtro de ruído do bash engoliria tudo.
+        var fs = new FakeFileSystem().AddFile("/usr/bin/zsh");
+        var service = new TerminalService(new FakeProcessRunner(), fs, n => n == "SHELL" ? "/usr/bin/zsh" : null);
+        var t = new TerminalInstance("t", new FakeProcessRunner(), service);
+        service.Start("/work");
+        try
+        {
+            TerminalOutputParser.Append(t, "welcome\nuser@h ~ % ");
+            Assert.Equal(new[] { "welcome", "user@h ~ % " }, t.OutputLines);
+        }
+        finally { service.Stop(); }
     }
 
     [Fact]

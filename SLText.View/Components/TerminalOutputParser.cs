@@ -10,7 +10,9 @@ public static class TerminalOutputParser
 
         lock (term.OutputLines)
         {
-            if (OperatingSystem.IsWindows()) term.InitialCleanupDone = true;
+            // O filtro de ruído de inicialização só vale para shells estilo bash (prompt com '$'/'#').
+            if (OperatingSystem.IsWindows() || term.Service.Shell is { NeedsStartupFilter: false })
+                term.InitialCleanupDone = true;
 
             for (int i = 0; i < data.Length; i++)
             {

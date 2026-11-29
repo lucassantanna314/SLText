@@ -47,6 +47,23 @@ public class TerminalServiceTests
     }
 
     [Fact]
+    public void Start_UsesShellFromEnvironment_WhenAvailable()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var runner = new FakeProcessRunner();
+        var fs = new FakeFileSystem().AddFile("/usr/bin/zsh");
+        var t = new TerminalService(runner, fs, name => name == "SHELL" ? "/usr/bin/zsh" : null);
+        t.Start("/work");
+        try
+        {
+            Assert.Equal("/usr/bin/zsh", Assert.Single(runner.StartCalls).FileName);
+            Assert.Equal("/usr/bin/zsh", t.Shell!.FileName);
+            Assert.False(t.Shell.NeedsStartupFilter);
+        }
+        finally { t.Stop(); }
+    }
+
+    [Fact]
     public void Start_WithoutDirectory_DefaultsToUserProfile()
     {
         var (t, r, _) = Create();

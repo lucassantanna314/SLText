@@ -38,10 +38,12 @@ public class TerminalComponent : IComponent, IThemeable
     public void SetWorkingDirectory(string? path) => _currentWorkingDirectory = path;
     
     private readonly IProcessRunner _runner;
+    private readonly IFileSystem? _fileSystem;
 
-    public TerminalComponent(IProcessRunner runner)
+    public TerminalComponent(IProcessRunner runner, IFileSystem? fileSystem = null)
     {
         _runner = runner;
+        _fileSystem = fileSystem;
         CreateNewTab("bash", forceNew: true);
     }
     
@@ -82,7 +84,7 @@ public class TerminalComponent : IComponent, IThemeable
             finalTitle = $"{folderName} ({count})";
         }
     
-        var terminal = new TerminalInstance(finalTitle, _runner);
+        var terminal = new TerminalInstance(finalTitle, _runner, fileSystem: _fileSystem);
         terminal.Service.OnDataReceived += (data) => ProcessTerminalData(terminal, data);
         terminal.Service.Start(workingDirectory ?? _currentWorkingDirectory);
     

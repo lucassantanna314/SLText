@@ -5,23 +5,31 @@ namespace SLText.Core.Engine;
 public class TerminalService : IDisposable
 {
     private readonly IProcessRunner _runner;
+    private readonly IFileSystem? _fileSystem;
+    private readonly Func<string, string?> _getEnv;
     private volatile IShellProcess? _process;
     private CancellationTokenSource? _cts;
     public event Action<string>? OnDataReceived;
 
-    public TerminalService(IProcessRunner runner)
+    /// <summary>Shell escolhido no último Start (null antes de iniciar).</summary>
+    public ShellInfo? Shell { get; private set; }
+
+    public TerminalService(IProcessRunner runner, IFileSystem? fileSystem = null, Func<string, string?>? getEnv = null)
     {
         _runner = runner;
+        _fileSystem = fileSystem;
+        _getEnv = getEnv ?? Environment.GetEnvironmentVariable;
     }
 
     public void Start(string? workingDirectory = null)
     {
-        var isWindows = OperatingSystem.IsWindows();
-        var shell = isWindows ? "powershell.exe" : "/bin/bash";
+        // Sem IFileSystem não dá para validar o $SHELL: usa o bash.
+        var shell = ShellResolver.Resolve(OperatingSystem.IsWindows(), _getEnv, p => _fileSystem?.FileExists(p) ?? false);
+        Shell = shell;
 
         var process = _runner.Start(
-            shell,
-            isWindows ? "-NoLogo -NoExit" : "-i",
+            shell.FileName,
+            shell.Arguments,
             workingDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         _process = process;
 
