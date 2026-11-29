@@ -256,8 +256,14 @@ public class WindowManager : IDisposable
     private void OnLoad()
     {
         // Inicializa Skia com o contexto da GPU da Silk.NET
-        var interface_ = GRGlInterface.Create();
-        _grContext = GRContext.CreateGl(interface_);
+        // O resolver precisa vir do GLFW: GRGlInterface.Create() sem argumentos só reconhece GLX
+        // e retorna null em Wayland (contexto EGL).
+        var glContext = _window.GLContext
+            ?? throw new InvalidOperationException("A janela não expõe um contexto OpenGL.");
+        var interface_ = GRGlInterface.Create(proc => glContext.GetProcAddress(proc))
+            ?? throw new InvalidOperationException("GRGlInterface.Create retornou null (driver OpenGL?).");
+        _grContext = GRContext.CreateGl(interface_)
+            ?? throw new InvalidOperationException("GRContext.CreateGl retornou null.");
         SetupSurface();
         SetWindowIcon();
 
