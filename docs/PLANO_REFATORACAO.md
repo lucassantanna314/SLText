@@ -44,7 +44,7 @@
 - [x] F1a Buffer/Cursor/Undo · [x] F1b Comandos · [x] F1c Arquivos/Input/Serviços
 - [x] R1 Abstrações · [x] R2 Documentos · [x] R3 Input/Registry · [x] R4 Busca/Buffer
 - [x] V1 Base de componentes · [x] V2 Layout/Hosting · [x] V3 Roteamento · [x] V4 Controllers/Composição
-- [ ] T1 Componentes · [ ] T2 Editor/Render · [ ] T3 Input/Controllers
+- [x] T1 Componentes · [x] T2 Editor/Render · [x] T3 Input/Controllers
 - [ ] F5 Fechamento (README, cobertura, CI)
 
 ### 0.6 Mapa rápido do código atual (para os agentes não precisarem redescobrir)
