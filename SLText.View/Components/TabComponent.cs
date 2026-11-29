@@ -7,6 +7,8 @@ using SLText.View.Styles;
 
 namespace SLText.View.Components;
 
+public readonly record struct TabHit(int Index, bool IsCloseButton);
+
 public class TabComponent : IComponent, IThemeable
 {
     public SKRect Bounds { get; set; }
@@ -16,7 +18,9 @@ public class TabComponent : IComponent, IThemeable
     
     private const float TabMinWidth = 130;
     private const float TabHeight = 35;
-    
+    private const float TabSpacing = 2;
+    private const float CloseButtonThreshold = 100;
+
     private float _scrollX = 0;
     public float ScrollX { get => _scrollX; set => _scrollX = value; }
 
@@ -97,6 +101,20 @@ public class TabComponent : IComponent, IThemeable
 
         if (index >= 0 && index < _documents.Documents.Count) return index;
         return -1;
+    }
+
+    /// <summary>
+    /// Hit-test do clique: aba sob o ponto e se caiu na zona do botão de fechar.
+    /// Preserva a geometria histórica do handler de mouse: passo de aba (130 + 2) e zona de fechar
+    /// a partir de 100 px, medidos a partir de Bounds.Left (sem considerar o scroll).
+    /// </summary>
+    public TabHit? HitTest(float x, float y)
+    {
+        int index = GetTabIndexAt(x, y);
+        if (index == -1) return null;
+
+        float relativeX = (x - Bounds.Left) % (TabMinWidth + TabSpacing);
+        return new TabHit(index, relativeX > CloseButtonThreshold);
     }
 
     public void ApplyScroll(float deltaX)

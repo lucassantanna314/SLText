@@ -14,6 +14,8 @@ using Silk.NET.Core;
 using SLText.Core.Engine.Model;
 using SLText.View.Services;
 using SLText.View.Styles;
+using SLText.View.Input;
+using SLText.View.Input.Targets;
 using SLText.View.UI.Input;
 using TextCopy;
 
@@ -38,11 +40,10 @@ public class WindowManager : IDisposable
     private bool _isMouseDown;
     private Action? _pendingAction;
 
-    private Key? _lastPressedKey;
-    private double _repeatTimer = 0;
-    private double _initialDelay = 0.5;
-    private double _repeatInterval = 0.03;
-    private bool _isFirstRepeat = true;
+    private readonly KeyRepeatController _repeat = new();
+    private readonly FocusManager _focus = new();
+    private readonly ExplorerInputTarget _explorerInput;
+    private InputRouter? _router;
     private IKeyboard? _activeKeyboard;
 
 
@@ -54,11 +55,9 @@ public class WindowManager : IDisposable
     private SearchComponent _search = new();
 
     private TabComponent _tabComponent;
-    private bool _isResizingExplorer = false;
     private FileExplorerComponent _explorer = new();
     private CommandPaletteComponent _commandPalette = new();
     private TerminalComponent _terminal;
-    private bool _isTerminalFocused = false;
     private IMouse? _primaryMouse;
 
     private RunService _runService = new();
@@ -87,6 +86,12 @@ public class WindowManager : IDisposable
         _tabComponent = new TabComponent(_documents);
         _terminal = new TerminalComponent();
         _themes.Register(_editor, _statusBar, _explorer, _commandPalette, _tabComponent, _search, _terminal, _modal);
+
+        _focus.RegisterOverlay(FocusTarget.Modal, () => _modal.IsVisible);
+        _focus.RegisterOverlay(FocusTarget.Palette, () => _commandPalette.IsVisible);
+        _focus.RegisterOverlay(FocusTarget.Search, () => _search.IsVisible);
+        _focus.PaneChanged += pane => _explorer.IsFocused = pane == FocusTarget.Explorer;
+        _explorerInput = new ExplorerInputTarget(_explorer, _focus);
 
         _currentFilePath = initial.FilePath;
         _documents.DocumentDirtyChanged += _ => UpdateTitle();
@@ -150,161 +155,26 @@ public class WindowManager : IDisposable
             _activeKeyboard = keyboard;
             keyboard.KeyDown += OnKeyDown;
             
-            keyboard.KeyUp += (k, key, scancode) => {
-                if (key == _lastPressedKey) _lastPressedKey = null;
-            };
+            keyboard.KeyUp += (k, key, scancode) => _repeat.KeyUp(key);
 
             keyboard.KeyChar += (k, c) =>
             {
-                if (_commandPalette.IsVisible)
-                {
-                    _commandPalette.HandleInput(c.ToString(), false);
-                    return;
-                }
-
-                if (_explorer.IsFocused)
-                {
-                    _explorer.HandleSearchInput(c.ToString(), false);
-                    return;
-                }
-
-                var activeTab = _documents.ActiveOrNull;
-                if (activeTab == null) return;
-
-                if (_search.IsVisible)
-                {
-                    _search.HandleInput(c.ToString(), false);
-                    _editor.PerformSearch(_search.SearchText);
-
-                    var firstMatch = activeTab.Buffer.FindNext(_search.SearchText, activeTab.Cursor.Line, activeTab.Cursor.Column);
-
-                    if (firstMatch.HasValue)
-                    {
-                        activeTab.Cursor.SetSelection(firstMatch.Value.line, firstMatch.Value.col,
-                            firstMatch.Value.line, firstMatch.Value.col + _search.SearchText.Length);
-                    }
-                    return;
-                }
-
-                if (_modal.IsVisible || _modal.IsRecentlyClosed) return;
-
                 bool ctrl = k.IsKeyPressed(Key.ControlLeft) || k.IsKeyPressed(Key.ControlRight);
-                if (ctrl) return;
-
-                if (_isTerminalFocused && _terminal.IsVisible)
-                {
-                    _terminal.HandleKeyDown(c.ToString());
-                    return;
-                }
-
-                _inputHandler.HandleTextInput(c);
-
-                if (!activeTab.IsDirty) { activeTab.IsDirty = true; UpdateTitle(); }
+                _router?.RouteChar(c, ctrl);
             };
         }
 
         _mouseHandler = new MouseHandler(_editor, _cursor, _inputHandler, input, _modal);
+        _router = BuildRouter();
 
         foreach (var mouse in input.Mice)
         {
-            mouse.MouseDown += (m, button) =>
-            {
-                var pos = m.Position;
-                float explorerWidth = _explorer.IsVisible ? _explorer.Width : 0;
-
-
-                if (_statusBar.SelectorBounds.Contains(pos.X, pos.Y))
-                {
-                    OpenRunConfigurationSelector();
-                    return;
-                }
-
-                if (_statusBar.PlayButtonBounds.Contains(pos.X, pos.Y))
-                {
-                    ExecuteActiveConfiguration();
-                    return;
-                }
-
-                if (_terminal.IsVisible && _terminal.Bounds.Contains(pos.X, pos.Y))
-                {
-                    _isTerminalFocused = true;
-                    _explorer.IsFocused = false;
-                    _terminal.OnMouseDown(pos.X, pos.Y);
-                    return;
-                }
-
-                if (_terminal.IsVisible && Math.Abs(pos.Y - _terminal.Bounds.Top) < 15 && pos.X > explorerWidth)
-                {
-                    _terminal.OnMouseDown(pos.X, pos.Y);
-                    return;
-                }
-
-                if (_editor.Bounds.Contains(pos.X, pos.Y) || _explorer.Bounds.Contains(pos.X, pos.Y))
-                {
-                    _isTerminalFocused = false;
-                }
-
-                if (_explorer.IsVisible && _explorer.IsOnResizeBorder(pos.X))
-                {
-                    _isResizingExplorer = true;
-                    return;
-                }
-
-                if (_explorer.IsVisible && _explorer.Bounds.Contains(pos.X, pos.Y))
-                {
-                    if (pos.Y < _explorer.Bounds.Top + 40)
-                    {
-                        _explorer.IsFocused = true;
-                    }
-                    else
-                    {
-                        _explorer.IsFocused = false;
-                        _explorer.OnMouseDown(pos.X, pos.Y);
-                    }
-
-                    return;
-                }
-
-                if (_explorer.IsFocused)
-                {
-                    _explorer.ClearSearch();
-                    _explorer.IsFocused = false;
-                }
-
-                int clickedIndex = _tabComponent.GetTabIndexAt(pos.X, pos.Y);
-                if (clickedIndex != -1)
-                {
-                    float relativeX = (pos.X - _tabComponent.Bounds.Left) % (130 + 2);
-
-                    if (relativeX > 100)
-                    {
-                        _documents.Select(clickedIndex);
-                        CloseActiveTab();
-                        return;
-                    }
-
-                    if (_documents.ActiveOrNull != null)
-                    {
-                        _documents.Active.SavedScrollX = _editor.ScrollX;
-                        _documents.Active.SavedScrollY = _editor.ScrollY;
-                    }
-
-                    _documents.Select(clickedIndex);
-                    SyncActiveTab(false);
-                    return;
-                }
-
-                if (_editor.Bounds.Contains(pos.X, pos.Y))
-                {
-                    if (_editor.OnMouseDown(pos.X, pos.Y)) return;
-                    _mouseHandler.OnMouseDown(pos.X, pos.Y, button);
-                }
-            };
+            mouse.MouseDown += (m, button) => _router!.RouteMouseDown(m.Position.X, m.Position.Y, button);
 
             mouse.MouseMove += (m, pos) =>
             {
 
-                if (_isResizingExplorer)
+                if (_explorerInput.IsResizing)
                 {
                     _explorer.Width = Math.Clamp(pos.X, 100, 500);
                     return;
@@ -345,7 +215,7 @@ public class WindowManager : IDisposable
             {
                 var pos = m.Position;
 
-                _isResizingExplorer = false;
+                _explorerInput.IsResizing = false;
 
                 if (_explorer.IsVisible && _explorer.Bounds.Contains(pos.X, pos.Y))
                 {
@@ -449,6 +319,36 @@ public class WindowManager : IDisposable
         ApplyTheme(EditorTheme.Dark);
     }
 
+    /// <summary>Monta os alvos de input; a prioridade em si é declarada em <see cref="InputRouter.Standard"/>.</summary>
+    private InputRouter BuildRouter()
+    {
+        float ExplorerWidth() => _explorer.IsVisible ? _explorer.Width : 0;
+
+        return InputRouter.Standard(new InputTargetSet
+        {
+            Modal = new ModalInputTarget(_modal),
+            Palette = new PaletteInputTarget(_commandPalette, () =>
+            {
+                _commandPalette.IsVisible = true;
+                _commandPalette.LoadCommands(_inputHandler.Commands.PaletteCommands.ToList());
+            }),
+            Terminal = new TerminalInputTarget(_terminal, _focus, ExplorerWidth),
+            Explorer = _explorerInput,
+            Search = new SearchInputTarget(_search, _editor, _documents),
+            Editor = new EditorInputTarget(_editor, _inputHandler, _documents, _mouseHandler, UpdateTitle),
+            StatusBar = new StatusBarInputTarget(_statusBar, OpenRunConfigurationSelector, ExecuteActiveConfiguration),
+            Tabs = new TabsInputTarget(_tabComponent, _documents, _editor, CloseActiveTab, () => SyncActiveTab(false)),
+            PaneClickFocus = new DelegateInputTarget(mouse: (x, y, _) =>
+            {
+                if (_editor.Bounds.Contains(x, y) || _explorer.Bounds.Contains(x, y))
+                    _focus.Release(FocusTarget.Terminal);
+                return false;
+            }),
+            NoDocumentGuard = new DelegateInputTarget(ch: (_, _) => _documents.ActiveOrNull == null),
+            CtrlCharGuard = new DelegateInputTarget(ch: (_, ctrl) => ctrl),
+        });
+    }
+
     /// <summary>Comandos de UI (explorer, terminal, tema, run, abas) registrados no mesmo registro usado por atalhos e paleta.</summary>
     private void RegisterViewCommands()
     {
@@ -478,7 +378,7 @@ public class WindowManager : IDisposable
         {
             if (!_terminal.IsVisible) _terminal.IsVisible = true;
 
-            _isTerminalFocused = true;
+            _focus.SetPane(FocusTarget.Terminal);
             _terminal.CreateNewTab("bash");
         }, K("Ctrl+Shift+T")));
 
@@ -493,7 +393,7 @@ public class WindowManager : IDisposable
         reg.Register(new EditorCommand("Search", "Focus Explorer Search", () =>
         {
             _explorer.IsVisible = true;
-            _explorer.IsFocused = true;
+            _focus.SetPane(FocusTarget.Explorer);
         }, K("Ctrl+Shift+F")));
 
         reg.Register(new EditorCommand("Tabs", "Close Tab", () => CloseActiveTab(), K("Ctrl+W")));
@@ -503,9 +403,9 @@ public class WindowManager : IDisposable
         // Ctrl+Shift+C: interrompe o terminal focado ou, fora dele, copia (não aparece na paleta).
         reg.Register(new EditorCommand("Terminal", "Interrupt Terminal", () =>
         {
-            if (_isTerminalFocused && _terminal.IsVisible)
+            if (_focus.IsPane(FocusTarget.Terminal) && _terminal.IsVisible)
                 _terminal.InterruptActiveTerminal();
-            else if (!_isTerminalFocused)
+            else if (!_focus.IsPane(FocusTarget.Terminal))
                 _inputHandler.HandleCopy();
         }, K("Ctrl+Shift+C"), inPalette: false));
 
@@ -576,180 +476,16 @@ public class WindowManager : IDisposable
 
     private void OnKeyDown(IKeyboard k, Key key, int arg3)
     {
-        if (IsNavigationOnly(key) || key == Key.Backspace || key == Key.Delete)
-        {
-            _lastPressedKey = key;
-            _repeatTimer = 0;
-            _isFirstRepeat = true;
-        }
-        else
-        {
-            _lastPressedKey = null; 
-        }
-
+        _repeat.KeyDown(key);
         ProcessKeyPress(key);
-        
     }
 
     private void ProcessKeyPress(Key key)
     {
-        bool ctrl = _activeKeyboard.IsKeyPressed(Key.ControlLeft) || _activeKeyboard.IsKeyPressed(Key.ControlRight);
+        bool ctrl = _activeKeyboard!.IsKeyPressed(Key.ControlLeft) || _activeKeyboard.IsKeyPressed(Key.ControlRight);
         bool shift = _activeKeyboard.IsKeyPressed(Key.ShiftLeft) || _activeKeyboard.IsKeyPressed(Key.ShiftRight);
-
-        if (_isTerminalFocused && _terminal.IsVisible)
-        {
-            if (key == Key.Up || key == Key.Down)
-            {
-                _terminal.HandleSpecialKey(key);
-                return;
-            }
-
-            if (key == Key.Escape)
-            {
-                _isTerminalFocused = false;
-                return;
-            }
-
-            if (key == Key.Enter)
-            {
-                _terminal.HandleKeyDown("\n");
-                return;
-            }
-
-            if (key == Key.Backspace)
-            {
-                _terminal.HandleKeyDown("Backspace");
-                return;
-            }
-
-            if (IsNavigationOnly(key)) return;
-
-            if (!ctrl) return;
-        }
-
-        if (_commandPalette.IsVisible)
-        {
-            if (key == Key.Escape) { _commandPalette.IsVisible = false; return; }
-            if (key == Key.Up) { _commandPalette.MoveSelection(-1); return; }
-            if (key == Key.Down) { _commandPalette.MoveSelection(1); return; }
-            if (key == Key.Backspace) { _commandPalette.HandleInput("", true); return; }
-            if (key == Key.Enter)
-            {
-                var cmd = _commandPalette.GetSelectedCommand();
-                if (cmd != null)
-                {
-                    _commandPalette.IsVisible = false;
-                    cmd.Action.Invoke();
-                }
-                return;
-            }
-        }
-
-        if (ctrl && shift && key == Key.P)
-        {
-            _commandPalette.IsVisible = true;
-            _commandPalette.LoadCommands(_inputHandler.Commands.PaletteCommands.ToList());
-            return;
-        }
-
-        if (_explorer.IsFocused)
-        {
-            if (key == Key.Escape)
-            {
-                _explorer.IsFocused = false;
-                _explorer.ClearSearch();
-            }
-
-            if (key == Key.Backspace)
-            {
-                _explorer.HandleSearchInput("", true);
-                return;
-            }
-            return;
-        }
-
-        if (_search.IsVisible)
-        {
-            if (key == Key.Escape)
-            {
-                _search.IsVisible = false;
-                _editor.PerformSearch("");
-                _cursor.ClearSelection();
-                return;
-            }
-
-            if (key == Key.Backspace)
-            {
-                _search.HandleInput("", true);
-
-                _editor.PerformSearch(_search.SearchText);
-
-                var searchResult = _buffer.FindNext(_search.SearchText, _cursor.Line, 0);
-                if (searchResult.HasValue)
-                {
-                    _cursor.SetSelection(searchResult.Value.line, searchResult.Value.col,
-                        searchResult.Value.line, searchResult.Value.col + _search.SearchText.Length);
-                }
-                return;
-            }
-
-            if (key == Key.Enter)
-            {
-                // Procura a partir da posição atual do cursor + 1
-                var nextResult = _buffer.FindNext(_search.SearchText, _cursor.Line, _cursor.Column + 1);
-
-                if (nextResult.HasValue)
-                {
-                    _cursor.SetSelection(nextResult.Value.line, nextResult.Value.col,
-                        nextResult.Value.line, nextResult.Value.col + _search.SearchText.Length);
-
-                    _editor.RequestScrollToCursor();
-                }
-                else
-                {
-                    var firstResult = _buffer.FindNext(_search.SearchText, 0, 0);
-                    if (firstResult.HasValue)
-                    {
-                        _cursor.SetSelection(firstResult.Value.line, firstResult.Value.col,
-                            firstResult.Value.line, firstResult.Value.col + _search.SearchText.Length);
-                        _editor.RequestScrollToCursor();
-                    }
-                }
-            }
-
-            return;
-        }
-
-        string? mappedKey = KeyboardMapper.Normalize(key);
-        if (mappedKey == null) return;
-
-        if (_modal.IsVisible)
-        {
-            if (_modal.HandleKeyDown(mappedKey)) return;
-        }
-
-        if (ctrl && key == Key.C) { _inputHandler.HandleCopy(); return; }
-        if (ctrl && key == Key.V)
-        {
-            string? text = ClipboardService.GetText();
-            if (!string.IsNullOrEmpty(text))
-            {
-                _inputHandler.HandlePaste(text);
-                _documents.Active.IsDirty = true;
-            }
-            return;
-        }
-
-        _inputHandler.HandleShortcut(ctrl, shift, mappedKey);
-
-        _editor.RequestScrollToCursor();
-
-        if (!IsNavigationOnly(key) && !ctrl && _documents.ActiveOrNull is { } doc)
-            doc.IsDirty = true;
+        _router?.RouteKey(key, ctrl, shift);
     }
-
-    private bool IsNavigationOnly(Key key) =>
-        key is Key.Up or Key.Down or Key.Left or Key.Right or Key.PageUp or Key.PageDown or Key.Home or Key.End;
 
     private void OnRender(double dt, SKCanvas canvas)
     {
@@ -885,19 +621,8 @@ public class WindowManager : IDisposable
         _editor.Update(dt);
         if (_terminal.IsVisible) _terminal.Update(dt);
         
-        if (_lastPressedKey.HasValue && _activeKeyboard != null)
-        {
-            _repeatTimer += dt;
-            double threshold = _isFirstRepeat ? _initialDelay : _repeatInterval;
-
-            if (_repeatTimer >= threshold)
-            {
-                _repeatTimer = 0;
-                _isFirstRepeat = false;
-            
-                ProcessKeyPress(_lastPressedKey.Value);
-            }
-        }
+        if (_activeKeyboard != null && _repeat.Update(dt) is { } repeatKey)
+            ProcessKeyPress(repeatKey);
 
         if (_primaryMouse == null) return;
         var pos = _primaryMouse.Position;
@@ -920,7 +645,7 @@ public class WindowManager : IDisposable
         {
             targetCursor = StandardCursor.VResize;
         }
-        else if (_isResizingExplorer || isOverExplorerSplitter)
+        else if (_explorerInput.IsResizing || isOverExplorerSplitter)
         {
             targetCursor = StandardCursor.HResize;
         }
