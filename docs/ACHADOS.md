@@ -1,0 +1,9 @@
+## F1b
+
+Achados nos comandos de `SLText.Core/Commands`. Cada um está fixado por um teste de caracterização (`*_Bug`) em `SLText.Core.Tests/Commands/`; nada foi corrigido.
+
+1. **`MoveWordLeftCommand.cs` (~l.31)**: o laço parte de `i = col - 1`, ignorando o caractere à esquerda do cursor. Com o cursor logo após a 1a letra de uma palavra (`"foo bar"` col 5, `"foo.bar"` col 4) o cursor vai a 0 em vez de ao início da palavra (4 / 3). Sugestão: iniciar em `i = col`.
+2. **`DeleteWordLeftCommand.cs` (~l.28-30)**: no início da linha (`col <= 0`), o `GetLineLength(line - 1)` é lido depois do `Backspace` que já uniu as linhas. O cursor vai para o fim da linha unida (col 4 em `"ab"+"cd"`) e não para o ponto da junção (col 2, como faz `BackspaceCommand`). Sugestão: ler o comprimento antes do `Backspace`.
+3. **`DeleteLineCommand.cs`**: com buffer de 1 linha, `Execute` só limpa a linha (`RemoveLine` não remove a última), mas `Undo` faz `InsertLine`, deixando 2 linhas (`"abc\n"`). Sugestão: no Undo, restaurar via snapshot, ou substituir o conteúdo da linha 0 quando o buffer foi esvaziado.
+4. **`SelectLineCommand.cs` `Undo`**: ao desfazer com seleção anterior, restaura só a linha do anchor (`UpdateSelectionRange`); a coluna do anchor fica 0. Sugestão: guardar e restaurar `_oldAnchorCol`.
+5. **Observações (não são bugs confirmados)**: `PasteCommand` ignora seleção (o chamador precisa apagá-la antes); `DeleteSelectionCommand.Undo` e `MoveLineCommand.Undo` não restauram a seleção; Tab após `a` isolado expande o snippet HTML `<a href>` (inclusive em arquivos `.cs`); `MoveLine/MoveWord/MoveFourLines/SelectLine/ResetZoom/Anonymous/SearchTrigger` têm `Undo` vazio ou parcial. `PasteCommand` recebe o texto pronto, então foi testado sem tocar o `ClipboardService` estático, que só aparece em `InputHandler` (F1c/R1).
