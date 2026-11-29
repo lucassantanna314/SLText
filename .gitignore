@@ -19,3 +19,5 @@
 # Sistema Operacional (Linux/Mac)
 .DS_Store
 Thumbs.db
+TestResults/
+.claude/worktrees/

@@ -1,40 +1,42 @@
 using SkiaSharp;
+using SLText.Core.Documents;
 using SLText.Core.Engine;
 using SLText.View.Abstractions;
+using SLText.View.Rendering;
 using SLText.View.Styles;
 
 namespace SLText.View.Components;
 
-public class TabComponent : IComponent
+public readonly record struct TabHit(int Index, bool IsCloseButton);
+
+public class TabComponent : IComponent, IThemeable
 {
     public SKRect Bounds { get; set; }
-    private readonly TabManager _tabManager;
-    private readonly SKFont _font;
+    private readonly DocumentManager _documents;
+    private readonly SKFont _font = PaintCache.Shared.Font(12);
     private EditorTheme _theme = EditorTheme.Dark;
     
     private const float TabMinWidth = 130;
     private const float TabHeight = 35;
-    
+    private const float TabSpacing = 2;
+    private const float CloseButtonThreshold = 100;
+
     private float _scrollX = 0;
     public float ScrollX { get => _scrollX; set => _scrollX = value; }
 
-    public TabComponent(TabManager tabManager)
+    public TabComponent(DocumentManager documents)
     {
-        _tabManager = tabManager;
-        
-        string fontPath = Path.Combine(AppContext.BaseDirectory, "Assets", "JetBrainsMono-Regular.ttf");
-        var typeface = File.Exists(fontPath) ? SKTypeface.FromFile(fontPath) : SKTypeface.FromFamilyName("monospace");
-        _font = new SKFont(typeface, 12);
+        _documents = documents;
     }
 
     public void ApplyTheme(EditorTheme theme) => _theme = theme;
 
     public void Render(SKCanvas canvas)
     {
-        if (_tabManager.Tabs.Count == 0) return;
+        if (_documents.Documents.Count == 0) return;
 
-        using var barBg = new SKPaint { Color = _theme.StatusBarBackground };
-        canvas.DrawRect(Bounds, barBg);
+        var cache = PaintCache.Shared;
+        canvas.DrawRect(Bounds, cache.Fill(_theme.StatusBarBackground, antiAlias: false));
 
         canvas.Save();
         canvas.ClipRect(Bounds);
@@ -42,33 +44,22 @@ public class TabComponent : IComponent
 
         float currentX = Bounds.Left + 5;
 
-        for (int i = 0; i < _tabManager.Tabs.Count; i++)
+        for (int i = 0; i < _documents.Documents.Count; i++)
         {
-            var tab = _tabManager.Tabs[i];
-            bool isActive = i == _tabManager.ActiveTabIndex;
+            var tab = _documents.Documents[i];
+            bool isActive = i == _documents.ActiveIndex;
 
             var tabRect = new SKRect(currentX, Bounds.Top + 5, currentX + TabMinWidth, Bounds.Bottom);
 
-            using (var tabPaint = new SKPaint { IsAntialias = true })
-            {
-                if (tab.IsDirty)
-                {
-                    tabPaint.Color = _theme.TabDirtyBackground;
-                }
-                else
-                {
-                    tabPaint.Color = isActive ? _theme.Background : _theme.LineHighlight.WithAlpha(150);
-                }
+            var tabColor = tab.IsDirty
+                ? _theme.TabDirtyBackground
+                : (isActive ? _theme.Background : _theme.LineHighlight.WithAlpha(150));
+            canvas.DrawRoundRect(tabRect, 4, 4, cache.Fill(tabColor));
 
-                canvas.DrawRoundRect(tabRect, 4, 4, tabPaint);
-            }
-
-            using (var textPaint = new SKPaint { IsAntialias = true })
             {
-                if (tab.IsDirty)
-                    textPaint.Color = _theme.TabDirtyForeground;
-                else
-                    textPaint.Color = isActive ? _theme.Foreground : _theme.Foreground.WithAlpha(150);
+                var textPaint = cache.Fill(tab.IsDirty
+                    ? _theme.TabDirtyForeground
+                    : (isActive ? _theme.Foreground : _theme.Foreground.WithAlpha(150)));
                 
                 float textY = tabRect.MidY + (_font.Size / 3);
 
@@ -84,7 +75,7 @@ public class TabComponent : IComponent
 
                 if (isActive)
                 {
-                    using var accentPaint = new SKPaint { Color = _theme.TabActiveAccent };
+                    var accentPaint = cache.Fill(_theme.TabActiveAccent, antiAlias: false);
                     var accentRect = new SKRect(tabRect.Left, tabRect.Bottom - 3, tabRect.Right, tabRect.Bottom);
                     canvas.DrawRect(accentRect, accentPaint);
 
@@ -95,8 +86,8 @@ public class TabComponent : IComponent
             currentX += TabMinWidth + 2;
         }
         
-        using var borderPaint = new SKPaint { Color = _theme.LineHighlight.WithAlpha(100) };
-        canvas.DrawLine(Bounds.Left, Bounds.Bottom, Bounds.Right, Bounds.Bottom, borderPaint);
+        canvas.DrawLine(Bounds.Left, Bounds.Bottom, Bounds.Right, Bounds.Bottom,
+            cache.Fill(_theme.LineHighlight.WithAlpha(100), antiAlias: false));
 
         canvas.Restore();
     }
@@ -108,22 +99,36 @@ public class TabComponent : IComponent
         float adjustedX = x - Bounds.Left + _scrollX;
         int index = (int)(adjustedX / (TabMinWidth + 2));
 
-        if (index >= 0 && index < _tabManager.Tabs.Count) return index;
+        if (index >= 0 && index < _documents.Documents.Count) return index;
         return -1;
+    }
+
+    /// <summary>
+    /// Hit-test do clique: aba sob o ponto e se caiu na zona do botão de fechar.
+    /// Preserva a geometria histórica do handler de mouse: passo de aba (130 + 2) e zona de fechar
+    /// a partir de 100 px, medidos a partir de Bounds.Left (somando o scroll horizontal).
+    /// </summary>
+    public TabHit? HitTest(float x, float y)
+    {
+        int index = GetTabIndexAt(x, y);
+        if (index == -1) return null;
+
+        float relativeX = (x - Bounds.Left + _scrollX) % (TabMinWidth + TabSpacing);
+        return new TabHit(index, relativeX > CloseButtonThreshold);
     }
 
     public void ApplyScroll(float deltaX)
     {
-        float totalWidth = _tabManager.Tabs.Count * (TabMinWidth + 2);
+        float totalWidth = _documents.Documents.Count * (TabMinWidth + 2);
         float maxScroll = Math.Max(0, totalWidth - Bounds.Width + 20);
         _scrollX = Math.Clamp(_scrollX + deltaX, 0, maxScroll);
     }
     
     public void EnsureActiveTabVisible()
     {
-        if (_tabManager.ActiveTabIndex == -1) return;
+        if (_documents.ActiveIndex == -1) return;
 
-        float tabStartX = 5 + (_tabManager.ActiveTabIndex * (TabMinWidth + 2));
+        float tabStartX = 5 + (_documents.ActiveIndex * (TabMinWidth + 2));
         float tabEndX = tabStartX + TabMinWidth;
 
         if (tabStartX < _scrollX)

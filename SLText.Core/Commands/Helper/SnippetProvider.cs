@@ -22,6 +22,15 @@ public class SnippetProvider
 
     }; 
     
-    public static string? GetSnippet(string word) => 
-        _snippets.TryGetValue(word, out var s) ? s : null;
+    private static readonly HashSet<string> _markupSnippets = new() { "div", "a", "img", "ul", "html5", "script", "link" };
+    private static readonly HashSet<string> _markupExtensions = new(StringComparer.OrdinalIgnoreCase)
+        { ".html", ".htm", ".razor", ".cshtml" };
+
+    /// <summary>Snippets de HTML só valem em arquivos de marcação; sem <paramref name="extension"/> todos valem.</summary>
+    public static string? GetSnippet(string word, string? extension = null)
+    {
+        if (!_snippets.TryGetValue(word, out var s)) return null;
+        if (extension != null && _markupSnippets.Contains(word) && !_markupExtensions.Contains(extension)) return null;
+        return s;
+    }
 }

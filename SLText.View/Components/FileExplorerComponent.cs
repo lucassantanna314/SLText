@@ -1,18 +1,21 @@
 using SkiaSharp;
+using SLText.Core.Abstractions;
 using SLText.Core.Engine.Model;
 using SLText.View.Abstractions;
+using SLText.View.Rendering;
 using SLText.View.Styles;
 
 namespace SLText.View.Components;
 
-public class FileExplorerComponent : IComponent
+public class FileExplorerComponent : IComponent, IThemeable
 {
     public SKRect Bounds { get; set; }
     public bool IsVisible { get; set; } = false;
     public float Width { get; set; } = 250;
     private EditorTheme _theme = EditorTheme.Dark;
-    private readonly SKFont _font;
+    private readonly SKFont _font = PaintCache.Shared.Font(14);
     
+    private readonly IFileSystem _fileSystem;
     private List<FileNode> _rootNodes = new();
     private string? _currentRootPath;
     private const float ItemHeight = 25;
@@ -26,73 +29,41 @@ public class FileExplorerComponent : IComponent
     private float _scrollX = 0;
     public float ScrollX { get => _scrollX; set => _scrollX = value; }
     
-    private bool _isDragging;
     private float _lastMouseY;
     private float _lastMouseX;
-    private bool _hasMovedEnough;
-    private const float DragThreshold = 5f;
     
     private bool _isDraggingVertical;
     private bool _isDraggingHorizontal;
     
-    private string _searchText = "";
+    private readonly TextInputField _search = new();
+    private string _searchText => _search.Text;
     public string SearchText => _searchText;
     public bool IsFocused { get; set; }
-    private readonly SKRect _searchBoxHeight = new(0, 0, 0, 40);
-    private List<FileNode> _filteredNodes = new();
+    private readonly FileTreeFilter _filter = new();
+    private IEnumerable<FileNode> Roots => _filter.Roots(_rootNodes);
     
+    public FileExplorerComponent(IFileSystem fileSystem) => _fileSystem = fileSystem;
+
     public void SetSelectedFile(string? path) => _selectedFilePath = path;
     
     public void HandleSearchInput(string text, bool backspace)
     {
-        if (backspace)
-        {
-            if (_searchText.Length > 0) _searchText = _searchText[..^1];
-        }
-        else
-        {
-            _searchText += text;
-        }
+        _search.Apply(text, backspace);
         ApplyFilter();
+        // O filtro muda a altura da lista: sem voltar ao topo, os resultados podem ficar acima da área visível.
+        _scrollY = 0;
+        _scrollX = 0;
     }
     
     private void ApplyFilter()
     {
-        if (string.IsNullOrEmpty(_searchText))
-        {
-            _filteredNodes = _rootNodes;
-            return;
-        }
-
-        _filteredNodes = FilterRecursive(_rootNodes, _searchText.ToLower());
-    }
-    
-    private List<FileNode> FilterRecursive(List<FileNode> nodes, string query)
-    {
-        var result = new List<FileNode>();
-        foreach (var node in nodes)
-        {
-            bool matches = node.Name.ToLower().Contains(query);
-            List<FileNode> matchedChildren = new();
-
-            if (node.IsDirectory)
-            {
-                matchedChildren = FilterRecursive(node.Children, query);
-            }
-
-            if (matches || matchedChildren.Count > 0)
-            {
-                if (matchedChildren.Count > 0) node.IsExpanded = true;
-                result.Add(node);
-            }
-            
-        }
-        return result;
+        if (string.IsNullOrEmpty(_searchText)) _filter.Clear();
+        else _filter.Apply(_rootNodes, _searchText.ToLower(), LoadSubNodes);
     }
     
     public void SetRootDirectory(string path)
     {
-        if (!Directory.Exists(path)) return;
+        if (!_fileSystem.DirectoryExists(path)) return;
         
         if (_currentRootPath == path) return;
 
@@ -102,23 +73,21 @@ public class FileExplorerComponent : IComponent
         Refresh();
     }
     
-    private float GetTotalHeight(List<FileNode> nodes)
+    private float GetTotalHeight(IEnumerable<FileNode> nodes)
     {
         float height = 0;
         foreach (var node in nodes)
         {
             height += ItemHeight;
-            if (node.IsDirectory && node.IsExpanded)
-                height += GetTotalHeight(node.Children);
+            if (_filter.IsOpen(node))
+                height += GetTotalHeight(_filter.Children(node));
         }
         return height;
     }
     
     public void ApplyScroll(float deltaX, float deltaY)
     {
-        var currentNodes = string.IsNullOrEmpty(_searchText) ? _rootNodes : _filteredNodes;
-        
-        float totalHeight = GetTotalHeight(currentNodes);
+        float totalHeight = GetTotalHeight(Roots);
         float maxScrollY = Math.Max(0, totalHeight - Bounds.Height + 60);
         _scrollY = Math.Clamp(_scrollY + deltaY, 0, maxScrollY);
 
@@ -131,39 +100,33 @@ public class FileExplorerComponent : IComponent
         if (string.IsNullOrEmpty(_currentRootPath)) return;
         
         _rootNodes.Clear();
-        var entries = Directory.GetFileSystemEntries(_currentRootPath)
-            .OrderByDescending(e => Directory.Exists(e))
-            .ThenBy(e => e);
-
-        foreach (var entry in entries)
-        {
-            _rootNodes.Add(new FileNode(entry, 0));
-        }
+        _rootNodes.AddRange(ListNodes(_currentRootPath, 0));
+        if (!string.IsNullOrEmpty(_searchText)) ApplyFilter();
     }
 
-    public FileExplorerComponent()
-    {
-        string fontPath = Path.Combine(AppContext.BaseDirectory, "Assets", "JetBrainsMono-Regular.ttf");
-        var typeface = File.Exists(fontPath) ? SKTypeface.FromFile(fontPath) : SKTypeface.FromFamilyName("monospace");
-        _font = new SKFont(typeface, 14);
-    }
-    
+    /// <summary>Pastas primeiro, depois por nome.</summary>
+    private IEnumerable<FileNode> ListNodes(string directory, int level) =>
+        _fileSystem.GetFileSystemEntries(directory)
+            .OrderByDescending(e => _fileSystem.DirectoryExists(e))
+            .ThenBy(e => e)
+            .Select(e => new FileNode(e, _fileSystem, level));
+
     public void ApplyTheme(EditorTheme theme) => _theme = theme;
     
-    private void DrawFolderIcon(SKCanvas canvas, float x, float y, bool isOpen, SKPaint paint)
+    private void DrawFolderIcon(SKCanvas canvas, float x, float y, bool isOpen)
     {
         float size = 12;
         float ty = y - size + 2;
-        paint.Color = _theme.FolderIcon;
+        var paint = PaintCache.Shared.Fill(_theme.FolderIcon);
         
         var rect = new SKRect(x, ty, x + size, ty + (size * 0.8f));
         canvas.DrawRect(rect, paint);
         canvas.DrawRect(new SKRect(x, ty - 2, x + size * 0.4f, ty), paint);
     }
     
-    private void DrawFileIcon(SKCanvas canvas, float x, float y, string fileName, SKPaint paint)
+    private void DrawFileIcon(SKCanvas canvas, float x, float y, string fileName)
     {
-        paint.Color = fileName.EndsWith(".cs") ? _theme.FileIconCSharp : _theme.FileIconDefault;
+        var paint = PaintCache.Shared.Fill(fileName.EndsWith(".cs") ? _theme.FileIconCSharp : _theme.FileIconDefault);
         float size = 10;
         float ty = y - size + 1;
         
@@ -176,21 +139,16 @@ public class FileExplorerComponent : IComponent
         if (!IsVisible) return;
         _maxContentWidth = 0;
 
-        using var paint = new SKPaint { Color = _theme.ExplorerBackground };
-        canvas.DrawRect(Bounds, paint);
+        var cache = PaintCache.Shared;
+        canvas.DrawRect(Bounds, cache.Fill(_theme.ExplorerBackground, antiAlias: false));
         
         var searchRect = new SKRect(Bounds.Left + 5, Bounds.Top + 5, Bounds.Right - 5, Bounds.Top + 35);
-        paint.Color = _theme.StatusBarBackground;
-        canvas.DrawRoundRect(searchRect, 4, 4, paint);
+        canvas.DrawRoundRect(searchRect, 4, 4, cache.Fill(_theme.StatusBarBackground, antiAlias: false));
         
-        if (IsFocused) {
-            paint.Style = SKPaintStyle.Stroke;
-            paint.Color = _theme.ExplorerItemActive;
-            canvas.DrawRoundRect(searchRect, 4, 4, paint);
-            paint.Style = SKPaintStyle.Fill;
-        }
+        if (IsFocused)
+            canvas.DrawRoundRect(searchRect, 4, 4, cache.Stroke(_theme.ExplorerItemActive, 0, antiAlias: false));
 
-        using var textPaint = new SKPaint { Color = _theme.Foreground, IsAntialias = true, TextSize = 13 };
+        var textPaint = cache.Fill(_theme.Foreground);
         canvas.DrawText(string.IsNullOrEmpty(_searchText) && !IsFocused ? "Search..." : _searchText, 
             searchRect.Left + 10, searchRect.MidY + 5, _font, textPaint);
         
@@ -201,8 +159,7 @@ public class FileExplorerComponent : IComponent
         
         float yOffset = Bounds.Top + 60;
         
-        var nodesToRender = string.IsNullOrEmpty(_searchText) ? _rootNodes : _filteredNodes;
-        foreach (var node in nodesToRender)
+        foreach (var node in Roots)
         {
             RenderNode(canvas, node, ref yOffset, textPaint);
         }
@@ -210,8 +167,7 @@ public class FileExplorerComponent : IComponent
         canvas.Restore();
         DrawScrollbars(canvas);
         
-        paint.Color = _theme.LineHighlight.WithAlpha(120);
-        canvas.DrawLine(Bounds.Right, Bounds.Top, Bounds.Right, Bounds.Bottom, paint);
+        canvas.DrawLine(Bounds.Right, Bounds.Top, Bounds.Right, Bounds.Bottom, cache.Fill(_theme.LineHighlight.WithAlpha(120), antiAlias: false));
     }
     
     private void RenderNode(SKCanvas canvas, FileNode node, ref float y, SKPaint paint)
@@ -219,25 +175,22 @@ public class FileExplorerComponent : IComponent
         float relativeY = y - ScrollY;
         float xOffset = Bounds.Left + 15 + (node.Level * 20); 
         
-        float textWidth = paint.MeasureText(node.Name);
+        float textWidth = _font.MeasureText(node.Name);
         _maxContentWidth = Math.Max(_maxContentWidth, xOffset + textWidth + 50);
 
         if (relativeY >= Bounds.Top - ItemHeight && relativeY <= Bounds.Bottom + ItemHeight)
         {
             if (node.FullPath == _selectedFilePath)
             {
-                using var selectPaint = new SKPaint { Color = _theme.ExplorerSelection };
-                canvas.DrawRect(new SKRect(Bounds.Left, y - 18, Bounds.Right, y + 7), selectPaint);
-                
-                selectPaint.Color = _theme.ExplorerItemActive;
-                canvas.DrawRect(new SKRect(Bounds.Left, y - 18, Bounds.Left + 3, y + 7), selectPaint);
+                var cache = PaintCache.Shared;
+                canvas.DrawRect(new SKRect(Bounds.Left, y - 18, Bounds.Right, y + 7), cache.Fill(_theme.ExplorerSelection, antiAlias: false));
+                canvas.DrawRect(new SKRect(Bounds.Left, y - 18, Bounds.Left + 3, y + 7), cache.Fill(_theme.ExplorerItemActive, antiAlias: false));
             }
 
-            using var iconPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill };
             if (node.IsDirectory)
-                DrawFolderIcon(canvas, xOffset, y, node.IsExpanded, iconPaint);
+                DrawFolderIcon(canvas, xOffset, y, _filter.IsOpen(node));
             else
-                DrawFileIcon(canvas, xOffset, y, node.Name, iconPaint);
+                DrawFileIcon(canvas, xOffset, y, node.Name);
             
             //highlight
             float currentX = xOffset + 20;
@@ -253,11 +206,8 @@ public class FileExplorerComponent : IComponent
                 currentX += _font.MeasureText(prefix);
                 
                 string match = name.Substring(startIndex, query.Length);
-                using (var highlightPaint = new SKPaint { Color = _theme.LineHighlight.WithAlpha(180) })
-                {
-                    var highlightRect = new SKRect(currentX, y - 13, currentX + _font.MeasureText(match), y + 3);
-                    canvas.DrawRect(highlightRect, highlightPaint);
-                }
+                var highlightRect = new SKRect(currentX, y - 13, currentX + _font.MeasureText(match), y + 3);
+                canvas.DrawRect(highlightRect, PaintCache.Shared.Fill(_theme.LineHighlight.WithAlpha(180), antiAlias: false));
                 
                 canvas.DrawText(match, currentX, y, _font, paint);
                 currentX += _font.MeasureText(match);
@@ -268,8 +218,8 @@ public class FileExplorerComponent : IComponent
             }
             else
             {
-                paint.Color = node.FullPath == _selectedFilePath ? SKColors.White : _theme.Foreground;
-                canvas.DrawText(node.Name, xOffset + 20, y, _font, paint); 
+                var namePaint = PaintCache.Shared.Fill(node.FullPath == _selectedFilePath ? SKColors.White : _theme.Foreground);
+                canvas.DrawText(node.Name, xOffset + 20, y, _font, namePaint); 
             }
             
             
@@ -277,9 +227,9 @@ public class FileExplorerComponent : IComponent
 
         y += ItemHeight;
 
-        if (node.IsDirectory && node.IsExpanded)
+        if (_filter.IsOpen(node))
         {
-            foreach (var child in node.Children)
+            foreach (var child in _filter.Children(node))
                 RenderNode(canvas, child, ref y, paint);
         }
     }
@@ -294,21 +244,14 @@ public class FileExplorerComponent : IComponent
     
         float currentY = Bounds.Top + 60; 
     
-        var nodesToSearch = string.IsNullOrEmpty(_searchText) ? _rootNodes : _filteredNodes;
-    
-        return FindNodeRecursive(nodesToSearch, adjustedMouseY, ref currentY);
+        return FindNodeRecursive(Roots, adjustedMouseY, ref currentY);
     }
     
     private void DrawScrollbars(SKCanvas canvas)
     {
-        using var scrollPaint = new SKPaint 
-        { 
-            Color = _theme.LineHighlight.WithAlpha(150), 
-            Style = SKPaintStyle.Fill,
-            IsAntialias = true
-        };
+        var scrollPaint = PaintCache.Shared.Fill(_theme.LineHighlight.WithAlpha(150));
 
-        float totalHeight = GetTotalHeight(_rootNodes) + 60;
+        float totalHeight = GetTotalHeight(Roots) + 60;
         if (totalHeight > Bounds.Height)
         {
             float viewRatio = Bounds.Height / totalHeight;
@@ -330,7 +273,7 @@ public class FileExplorerComponent : IComponent
         }
     }
     
-    private FileNode? FindNodeRecursive(List<FileNode> nodes, float targetY, ref float currentY)
+    private FileNode? FindNodeRecursive(IEnumerable<FileNode> nodes, float targetY, ref float currentY)
     {
         foreach (var node in nodes)
         {
@@ -343,9 +286,9 @@ public class FileExplorerComponent : IComponent
 
             currentY += ItemHeight;
 
-            if (node.IsDirectory && node.IsExpanded)
+            if (_filter.IsOpen(node))
             {
-                var found = FindNodeRecursive(node.Children, targetY, ref currentY);
+                var found = FindNodeRecursive(_filter.Children(node), targetY, ref currentY);
                 if (found != null) return found;
             }
         }
@@ -359,14 +302,7 @@ public class FileExplorerComponent : IComponent
         try
         {
             node.Children.Clear();
-            var entries = Directory.GetFileSystemEntries(node.FullPath)
-                .OrderByDescending(e => Directory.Exists(e))
-                .ThenBy(e => e);
-
-            foreach (var entry in entries)
-            {
-                node.Children.Add(new FileNode(entry, node.Level + 1));
-            }
+            node.Children.AddRange(ListNodes(node.FullPath, node.Level + 1));
         }
         catch (Exception ex)
         {
@@ -381,10 +317,10 @@ public class FileExplorerComponent : IComponent
     
     public void ClearSearch()
     {
-        _searchText = "";
+        _search.Clear();
         IsFocused = false;
-        _scrollY = 0; 
-        Refresh();   
+        _filter.Clear();   // o filtro não altera os nós: a árvore volta como o usuário a deixou
+        _scrollY = 0;
     }
     
     public void OnMouseDown(float x, float y)
@@ -392,7 +328,7 @@ public class FileExplorerComponent : IComponent
         _isDraggingVertical = false;
         _isDraggingHorizontal = false;
 
-        float totalHeight = GetTotalHeight(_rootNodes) + 60;
+        float totalHeight = GetTotalHeight(Roots) + 60;
         if (totalHeight > Bounds.Height)
         {
             float viewRatio = Bounds.Height / totalHeight;
@@ -425,7 +361,7 @@ public class FileExplorerComponent : IComponent
     {
         if (_isDraggingVertical)
         {
-            float totalHeight = GetTotalHeight(_rootNodes) + 60;
+            float totalHeight = GetTotalHeight(Roots) + 60;
             float deltaY = y - _lastMouseY;
             float scrollDelta = (deltaY / Bounds.Height) * totalHeight;
             ApplyScroll(0, scrollDelta);

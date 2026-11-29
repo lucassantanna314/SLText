@@ -4,13 +4,32 @@ public class CursorManager
 {
     private readonly TextBuffer _buffer;
     
-    public int Line { get; private set; }
-    public int Column { get; private set; }
-    private int _desiredColumn = 0; 
+    private int _line;
+    private int _column;
+    private int _desiredColumn = 0;
+    private int? _anchorLine;
+    private int? _anchorColumn;
 
-    public int? SelectionAnchorLine { get; private set; }
-    public int? SelectionAnchorColumn { get; private set; }
-    public bool HasSelection => SelectionAnchorLine.HasValue;
+    // Getters re-clampam: o buffer pode mudar por fora (RemoveLine, RestoreSnapshot...).
+    public int Line
+    {
+        get => Math.Clamp(_line, 0, _buffer.LineCount - 1);
+        private set => _line = value;
+    }
+
+    public int Column
+    {
+        get => Math.Clamp(_column, 0, _buffer.GetLineLength(Line));
+        private set => _column = value;
+    }
+
+    public int? SelectionAnchorLine =>
+        _anchorLine.HasValue ? Math.Clamp(_anchorLine.Value, 0, _buffer.LineCount - 1) : null;
+
+    public int? SelectionAnchorColumn =>
+        _anchorColumn.HasValue ? Math.Clamp(_anchorColumn.Value, 0, _buffer.GetLineLength(SelectionAnchorLine!.Value)) : null;
+
+    public bool HasSelection => _anchorLine.HasValue;
 
     public CursorManager(TextBuffer buffer)
     {
@@ -67,8 +86,8 @@ public class CursorManager
     
     public void SetSelection(int startLine, int startCol, int endLine, int endCol)
     {
-        SelectionAnchorLine = startLine;
-        SelectionAnchorColumn = startCol;
+        _anchorLine = Math.Clamp(startLine, 0, _buffer.LineCount - 1);
+        _anchorColumn = Math.Clamp(startCol, 0, _buffer.GetLineLength(_anchorLine.Value));
 
         Line = Math.Clamp(endLine, 0, _buffer.LineCount - 1);
         Column = Math.Clamp(endCol, 0, _buffer.GetLineLength(Line));
@@ -92,21 +111,21 @@ public class CursorManager
     {
         if (!HasSelection)
         {
-            SelectionAnchorLine = Line;
-            SelectionAnchorColumn = Column;
+            _anchorLine = Line;
+            _anchorColumn = Column;
         }
     }
     
     public void ClearSelection()
     {
-        SelectionAnchorLine = null;
-        SelectionAnchorColumn = null;
+        _anchorLine = null;
+        _anchorColumn = null;
     }
     
     public void SelectAll()
     {
-        SelectionAnchorLine = 0;
-        SelectionAnchorColumn = 0;
+        _anchorLine = 0;
+        _anchorColumn = 0;
         Line = _buffer.LineCount - 1;
         Column = _buffer.GetLineLength(Line);
         _desiredColumn = Column;
@@ -114,7 +133,7 @@ public class CursorManager
     
     public void UpdateSelectionRange(int newAnchorLine, int newCursorLine)
     {
-        SelectionAnchorLine = newAnchorLine;
+        _anchorLine = newAnchorLine;
         Line = newCursorLine;
         _desiredColumn = Column; 
     }
@@ -123,7 +142,7 @@ public class CursorManager
     {
         if (!HasSelection) return null;
 
-        var start = (l: SelectionAnchorLine.Value, c: SelectionAnchorColumn.Value);
+        var start = (l: SelectionAnchorLine!.Value, c: SelectionAnchorColumn!.Value);
         var end = (l: Line, c: Column);
 
         if (start.l < end.l || (start.l == end.l && start.c < end.c))

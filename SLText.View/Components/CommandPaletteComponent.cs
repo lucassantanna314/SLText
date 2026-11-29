@@ -1,56 +1,48 @@
 using SkiaSharp;
 using SLText.Core.Engine;
 using SLText.View.Abstractions;
+using SLText.View.Rendering;
 using SLText.View.Styles;
 
 namespace SLText.View.Components;
 
-public class CommandPaletteComponent : IComponent
+public class CommandPaletteComponent : IComponent, IThemeable
 {
     public SKRect Bounds { get; set; }
     public bool IsVisible { get; set; }
     private EditorTheme _theme = EditorTheme.Dark;
     
-    private string _filterText = "";
+    private readonly TextInputField _filter = new();
     private List<EditorCommand> _allCommands = new();
     private List<EditorCommand> _filteredCommands = new();
     private int _selectedIndex = 0;
     
-    private readonly SKFont _font;
-    private readonly SKFont _shortcutFont;
+    private readonly SKFont _font = PaintCache.Shared.Font(14);
+    private readonly SKFont _shortcutFont = PaintCache.Shared.Font(11);
     
     public void ApplyTheme(EditorTheme theme) 
     {
         _theme = theme;
     }
     
-    public CommandPaletteComponent()
-    {
-        string fontPath = Path.Combine(AppContext.BaseDirectory, "Assets", "JetBrainsMono-Regular.ttf");
-        var typeface = File.Exists(fontPath) ? SKTypeface.FromFile(fontPath) : SKTypeface.FromFamilyName("monospace");
-        _font = new SKFont(typeface, 14);
-        _shortcutFont = new SKFont(typeface, 11);
-    }
-    
     public void LoadCommands(List<EditorCommand> commands)
     {
         _allCommands = commands;
-        _filterText = "";
+        _filter.Clear();
         _selectedIndex = 0;
         ApplyFilter();
     }
     
     public void HandleInput(string text, bool backspace)
     {
-        if (backspace) { if (_filterText.Length > 0) _filterText = _filterText[..^1]; }
-        else { _filterText += text; }
+        _filter.Apply(text, backspace);
         ApplyFilter();
     }
     
     private void ApplyFilter()
     {
         _filteredCommands = _allCommands
-            .Where(c => c.FullName.Contains(_filterText, StringComparison.OrdinalIgnoreCase))
+            .Where(c => c.FullName.Contains(_filter.Text, StringComparison.OrdinalIgnoreCase))
             .ToList();
         
         _selectedIndex = Math.Clamp(_selectedIndex, 0, Math.Max(0, _filteredCommands.Count - 1));
@@ -75,8 +67,8 @@ public class CommandPaletteComponent : IComponent
 
         var windowBounds = Bounds;
         
-        using var overlayPaint = new SKPaint { Color = SKColors.Black.WithAlpha(150) };
-        canvas.DrawRect(windowBounds, overlayPaint);
+        var cache = PaintCache.Shared;
+        canvas.DrawRect(windowBounds, cache.Fill(SKColors.Black.WithAlpha(150), antiAlias: false));
         
         float width = 500;
         float height = Math.Min(400, 40 + (_filteredCommands.Count * 35));
@@ -87,15 +79,12 @@ public class CommandPaletteComponent : IComponent
             windowBounds.Top + 100 + height
         );
 
-        using var paint = new SKPaint { Color = _theme.StatusBarBackground, IsAntialias = true };
-        canvas.DrawRoundRect(panelRect, 8, 8, paint);
+        canvas.DrawRoundRect(panelRect, 8, 8, cache.Fill(_theme.StatusBarBackground));
         
         float y = panelRect.Top + 30;
-        using var textPaint = new SKPaint { Color = _theme.Foreground, IsAntialias = true };
-        canvas.DrawText($"> {_filterText}_", panelRect.Left + 20, y, _font, textPaint);
+        canvas.DrawText($"> {_filter.Text}_", panelRect.Left + 20, y, _font, cache.Fill(_theme.Foreground));
         
-        paint.Color = _theme.LineHighlight;
-        canvas.DrawLine(panelRect.Left, y + 10, panelRect.Right, y + 10, paint);
+        canvas.DrawLine(panelRect.Left, y + 10, panelRect.Right, y + 10, cache.Fill(_theme.LineHighlight));
         
         y += 35;
         for (int i = 0; i < _filteredCommands.Count; i++)
@@ -105,20 +94,18 @@ public class CommandPaletteComponent : IComponent
 
             if (isSelected)
             {
-                paint.Color = _theme.ExplorerSelection;
-                canvas.DrawRect(new SKRect(panelRect.Left, y - 22, panelRect.Right, y + 10), paint);
+                canvas.DrawRect(new SKRect(panelRect.Left, y - 22, panelRect.Right, y + 10), cache.Fill(_theme.ExplorerSelection));
             }
 
-            textPaint.Color = isSelected 
+            var textPaint = cache.Fill(isSelected 
                 ? (_theme.Background.Red > 128 ? SKColors.Black : SKColors.White) 
-                : _theme.Foreground;
+                : _theme.Foreground);
 
             canvas.DrawText(cmd.FullName, panelRect.Left + 20, y, _font, textPaint);
             
             if (!string.IsNullOrEmpty(cmd.Shortcut))
             {
-                textPaint.Color = _theme.Foreground.WithAlpha(120);
-                canvas.DrawText(cmd.Shortcut, panelRect.Right - 120, y, _shortcutFont, textPaint);
+                canvas.DrawText(cmd.Shortcut, panelRect.Right - 120, y, _shortcutFont, cache.Fill(_theme.Foreground.WithAlpha(120)));
             }
 
             y += 30;

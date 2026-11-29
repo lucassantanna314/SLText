@@ -14,13 +14,19 @@ public static class KeyboardMapper
         Key.Backspace => "Backspace",
         Key.Delete    => "Delete",
         
-        Key.Number0       => "0",
-        Key.Keypad0       => "0",
-        
-        Key.Number1       => "1",
-        Key.Keypad1       => "1",
+        Key.KeypadEnter => "Enter",
+        _ when TryDigit(key, out char digit) => digit.ToString(),
         _         => key.ToString()
     };
+
+    /// <summary>Dígitos 0-9 da linha de números e do teclado numérico viram "0".."9".</summary>
+    private static bool TryDigit(Key key, out char digit)
+    {
+        if (key >= Key.Number0 && key <= Key.Number9) digit = (char)('0' + (key - Key.Number0));
+        else if (key >= Key.Keypad0 && key <= Key.Keypad9) digit = (char)('0' + (key - Key.Keypad0));
+        else digit = default;
+        return digit != default;
+    }
     
     public static string? MapNavigationKey(Key key) => Normalize(key);
     

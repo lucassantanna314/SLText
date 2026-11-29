@@ -4,7 +4,7 @@ namespace SLText.Core.Engine.Strategies;
 
 public static class IndentationProvider
 {
-    private static readonly Dictionary<string, IIndentationStrategy> _strategies = new()
+    private static readonly Dictionary<string, IIndentationStrategy> _strategies = new(StringComparer.OrdinalIgnoreCase)
     {
         { ".cs", new CurlyBraceStrategy() },
         { ".js", new CurlyBraceStrategy() },

@@ -9,10 +9,12 @@ public class InsertTabCommand : ICommand
     private readonly TextBuffer _buffer;
     private readonly CursorManager _cursor;
     private TextMemento? _snapshot; 
+    private readonly string? _filePath;
     private const string TabSpaces = "    ";
 
-    public InsertTabCommand(TextBuffer buffer, CursorManager cursor)
+    public InsertTabCommand(TextBuffer buffer, CursorManager cursor, string? filePath = null)
     {
+        _filePath = filePath;
         _buffer = buffer;
         _cursor = cursor;
     }
@@ -24,12 +26,13 @@ public class InsertTabCommand : ICommand
         string lineText = _buffer.GetLines().ElementAt(_cursor.Line);
         string word = GetWordAtCursor(lineText, _cursor.Column);
         
-        var snippetTemplate = SnippetProvider.GetSnippet(word);
+        var snippetTemplate = SnippetProvider.GetSnippet(word, Path.GetExtension(_filePath) ?? "");
 
         if (snippetTemplate != null)
         {
-            _buffer.RemoveRange(_cursor.Line, _cursor.Column - word.Length, _cursor.Line, _cursor.Column);
-            _cursor.SetPosition(_cursor.Line, _cursor.Column - word.Length);
+            int wordStart = _cursor.Column - word.Length;
+            _buffer.RemoveRange(_cursor.Line, wordStart, _cursor.Line, _cursor.Column);
+            _cursor.SetPosition(_cursor.Line, wordStart);
 
             int stopOffset = snippetTemplate.IndexOf('|');
             string cleanSnippet = snippetTemplate.Replace("|", "");

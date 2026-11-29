@@ -38,10 +38,13 @@ public class SelectLineCommand : ICommand
 
     public void Undo()
     {
-        _cursor.UpdateSelectionRange(_oldAnchorLine ?? _oldCursorLine, _oldCursorLine);
+        if (_oldAnchorLine.HasValue)
+        {
+            _cursor.SetSelection(_oldAnchorLine.Value, _oldAnchorCol ?? 0, _oldCursorLine, _oldCursorCol);
+            return;
+        }
+
+        _cursor.ClearSelection();
         _cursor.SetPosition(_oldCursorLine, _oldCursorCol);
-        
-        if (!_oldAnchorLine.HasValue) 
-            _cursor.ClearSelection();
     }
 }

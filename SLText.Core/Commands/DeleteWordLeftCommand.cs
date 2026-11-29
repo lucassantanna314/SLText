@@ -1,39 +1,29 @@
 using SLText.Core.Engine;
-using SLText.Core.Interfaces;
 
 namespace SLText.Core.Commands;
 
-public class DeleteWordLeftCommand : ICommand
+public class DeleteWordLeftCommand : DeleteRangeCommand
 {
-    private readonly CursorManager _cursor;
-    private readonly TextBuffer _buffer;
-    private TextMemento? _snapshot;
-    
-    public DeleteWordLeftCommand(CursorManager cursor, TextBuffer buffer)
+    public DeleteWordLeftCommand(CursorManager cursor, TextBuffer buffer) : base(buffer, cursor) { }
+
+    protected override void Apply()
     {
-        _cursor = cursor;
-        _buffer = buffer;
-    }
-    
-    public void Execute()
-    {
-        _snapshot = _buffer.TakeSnapshot(_cursor.Line, _cursor.Column);
-        
-        int line = _cursor.Line;
-        int col = _cursor.Column;
+        int line = Cursor.Line;
+        int col = Cursor.Column;
 
         // Caso especial: início da linha (une com a linha de cima)
         if (col <= 0)
         {
             if (line > 0)
             {
-                _buffer.Backspace(line, col); 
-                _cursor.SetPosition(line - 1, _buffer.GetLineLength(line - 1)); 
+                int joinColumn = Buffer.GetLineLength(line - 1);
+                Buffer.Backspace(line, col);
+                Cursor.SetPosition(line - 1, joinColumn);
             }
             return;
         }
 
-        string text = _buffer.GetLines().ElementAt(line);
+        string text = Buffer.GetLines().ElementAt(line);
         int i = col;
 
         while (i > 0 && char.IsWhiteSpace(text[i - 1])) i--;
@@ -47,18 +37,7 @@ public class DeleteWordLeftCommand : ICommand
             }
         }
 
-        int countToDelete = col - i;
-        _buffer.RemoveRange(line, i, line, col);
-        
-        _cursor.SetPosition(line, i);
-    }
-    
-    public void Undo()
-    {
-        if (_snapshot != null)
-        {
-            _buffer.RestoreSnapshot(_snapshot);
-            _cursor.SetPosition(_snapshot.CursorLine, _snapshot.CursorColumn);
-        }
+        Buffer.RemoveRange(line, i, line, col);
+        Cursor.SetPosition(line, i);
     }
 }

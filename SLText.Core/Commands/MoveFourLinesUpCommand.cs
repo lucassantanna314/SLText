@@ -1,27 +1,8 @@
-using SLText.Core.Interfaces;
 using SLText.Core.Engine;
 
 namespace SLText.Core.Commands;
 
-public class MoveFourLinesUpCommand : ICommand
+public class MoveFourLinesUpCommand : MoveLinesCommand
 {
-    private readonly CursorManager _cursor;
-
-    public MoveFourLinesUpCommand(CursorManager cursor)
-    {
-        _cursor = cursor;
-    }
-
-    public void Execute()
-    {
-        for (int i = 0; i < 4; i++)
-        {
-            _cursor.MoveUp();
-        }
-    }
-
-    public void Undo()
-    {
-       
-    }
+    public MoveFourLinesUpCommand(CursorManager cursor) : base(cursor, -4) { }
 }

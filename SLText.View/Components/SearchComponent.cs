@@ -1,41 +1,23 @@
 using SkiaSharp;
+using SLText.View.Abstractions;
+using SLText.View.Rendering;
 using SLText.View.Styles;
 
 namespace SLText.View.Components;
 
-public class SearchComponent
+public class SearchComponent : IThemeable
 {
     public bool IsVisible { get; set; }
-    public string SearchText { get; private set; } = "";
+    private readonly TextInputField _input = new();
+    public string SearchText => _input.Text;
     public bool IsFilesMode { get; set; } 
     
     private SKRect _bounds;
-    private readonly SKFont _font;
+    private readonly SKFont _font = PaintCache.Shared.Font(14, subpixel: true);
     private EditorTheme _theme = EditorTheme.Dark;
     
     public void ApplyTheme(EditorTheme theme) => _theme = theme;
     
-    public SearchComponent()
-    {
-        string fontPath = Path.Combine(AppContext.BaseDirectory, "Assets", "JetBrainsMono-Regular.ttf");
-        SKTypeface typeface;
-
-        if (File.Exists(fontPath))
-        {
-            typeface = SKTypeface.FromFile(fontPath);
-        }
-        else
-        {
-            typeface = SKTypeface.FromFamilyName("monospace", SKFontStyle.Normal);
-        }
-
-        _font = new SKFont(typeface, 14) 
-        { 
-            Edging = SKFontEdging.SubpixelAntialias, 
-            Subpixel = true 
-        };
-    }
-
     public void Render(SKCanvas canvas, SKRect windowBounds, EditorTheme theme)
     {
         if (!IsVisible) return;
@@ -50,20 +32,11 @@ public class SearchComponent
             windowBounds.Top + 20 + height
         );
 
-        using var bgPaint = new SKPaint { Color = theme.Background, IsAntialias = true };
-        canvas.DrawRoundRect(_bounds, 6, 6, bgPaint);
+        var cache = PaintCache.Shared;
+        canvas.DrawRoundRect(_bounds, 6, 6, cache.Fill(theme.Background));
+        canvas.DrawRoundRect(_bounds, 6, 6, cache.Stroke(theme.LineHighlight, 1));
 
-        using var borderPaint = new SKPaint
-        {
-            Color = theme.LineHighlight, 
-            Style = SKPaintStyle.Stroke, 
-            StrokeWidth = 1, 
-            IsAntialias = true
-        };
-        
-        canvas.DrawRoundRect(_bounds, 6, 6, borderPaint);
-
-        using var textPaint = new SKPaint { Color = theme.Foreground, IsAntialias = true };
+        var textPaint = cache.Fill(theme.Foreground);
         
         string prefix = IsFilesMode ? "Search Files: " : "Find: ";
         string fullText = prefix + SearchText + "_"; // Cursor visual simples
@@ -73,11 +46,9 @@ public class SearchComponent
 
     public void HandleInput(string key, bool backspace)
     {
-        if (backspace && SearchText.Length > 0) 
-            SearchText = SearchText.Substring(0, SearchText.Length - 1);
-        else if (key.Length == 1) 
-            SearchText += key;
+        if (backspace) _input.Backspace();
+        else if (key.Length == 1) _input.Insert(key);
     }
 
-    public void Clear() => SearchText = "";
+    public void Clear() => _input.Clear();
 }

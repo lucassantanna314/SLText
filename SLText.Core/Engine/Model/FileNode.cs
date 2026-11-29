@@ -1,3 +1,5 @@
+using SLText.Core.Abstractions;
+
 namespace SLText.Core.Engine.Model;
 
 public class FileNode
@@ -10,11 +12,11 @@ public class FileNode
     public int Level { get; set; }
     public bool IsSelected { get; set; }
 
-    public FileNode(string path, int level = 0)
+    public FileNode(string path, IFileSystem fileSystem, int level = 0)
     {
         FullPath = path;
         Name = Path.GetFileName(path);
-        IsDirectory = Directory.Exists(path);
+        IsDirectory = fileSystem.DirectoryExists(path);
         Level = level;
     }
 }

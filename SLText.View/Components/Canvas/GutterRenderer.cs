@@ -11,7 +11,6 @@ public class GutterRenderer
     private EditorTheme _theme;
     private readonly SKPaint _backgroundPaint = new() { IsAntialias = true };
     private readonly SKPaint _textPaint = new() { IsAntialias = true };
-    private static readonly Regex TestAttributeRegex = new Regex(@"\[(Test|Fact|TestMethod|TestClass)\]", RegexOptions.Compiled);
     public GutterRenderer(SKFont font, EditorTheme theme)
     {
         _font = font;
@@ -59,7 +58,7 @@ public class GutterRenderer
             if (yPos < bounds.Top - lineHeight) continue;
             
             string lineContent = buffer.GetLine(lineIndex);
-            if (lineContent.Contains("[Fact]") || lineContent.Contains("[Test]") || lineContent.Contains("[TestMethod]"))
+            if (TestAttributes.IsTestLine(lineContent))
             {
                 float iconX = bounds.Left + 8;
                 float iconY = yPos + (lineHeight / 2);
@@ -80,10 +79,10 @@ public class GutterRenderer
     
     private void DrawPlayIcon(SKCanvas canvas, float x, float y)
     {
-        using var paint = new SKPaint { Color = SKColors.LightGreen, IsAntialias = true };
+        var paint = SLText.View.Rendering.PaintCache.Shared.Fill(SKColors.LightGreen);
         float size = 12;
     
-        var path = new SKPath();
+        using var path = new SKPath();
         path.MoveTo(x, y - (size / 2));
         path.LineTo(x, y + (size / 2));
         path.LineTo(x + size, y);

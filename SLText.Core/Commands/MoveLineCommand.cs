@@ -9,6 +9,7 @@ public class MoveLineCommand : ICommand
     private readonly CursorManager _cursor;
     private readonly int _direction; 
     private TextMemento? _snapshot; 
+    private (int line, int col)? _anchor;
 
     public MoveLineCommand(TextBuffer buffer, CursorManager cursor, int direction)
     {
@@ -23,6 +24,7 @@ public class MoveLineCommand : ICommand
         if (_snapshot == null) 
         {
             _snapshot = _buffer.TakeSnapshot(_cursor.Line, _cursor.Column);
+            _anchor = _cursor.HasSelection ? (_cursor.SelectionAnchorLine!.Value, _cursor.SelectionAnchorColumn!.Value) : null;
         }
         
         ApplyMoveLogic();
@@ -80,7 +82,9 @@ public class MoveLineCommand : ICommand
         if (_snapshot != null)
         {
             _buffer.RestoreSnapshot(_snapshot);
+            _cursor.ClearSelection();
             _cursor.SetPosition(_snapshot.CursorLine, _snapshot.CursorColumn);
+            if (_anchor is { } a) _cursor.SetSelection(a.line, a.col, _snapshot.CursorLine, _snapshot.CursorColumn);
         }
     }
 }

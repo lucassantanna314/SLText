@@ -1,4 +1,3 @@
-using SLText.Core.Engine;
 using SLText.Core.Interfaces;
 
 namespace SLText.Core.Commands;
@@ -11,12 +10,8 @@ public class OpenFileCommand : ICommand
 
     public OpenFileCommand(
         IDialogService dialogService, 
-        TextBuffer buffer, 
         Action<string?, bool> onSuccess, 
-        Func<string> getLastDirectory,
-        SaveFileCommand saveCommand,
-        Func<bool> isDirtyCheck,
-        UndoManager undoManager)
+        Func<string> getLastDirectory)
     {
         _dialogService = dialogService;
         _onSuccess = onSuccess;
