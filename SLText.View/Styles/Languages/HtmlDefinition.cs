@@ -12,7 +12,7 @@ public class HtmlDefinition : LanguageDefinition
     {
         var rules = new List<(string Pattern, Func<EditorTheme, SKColor> ColorSelector)>
         {
-            (@"", theme => theme.Comment),
+            (@"<!--.*?-->", theme => theme.Comment),
             (@"(?<=<)/?[a-zA-Z0-9]+", theme => theme.Keyword),
             (@"\b[a-zA-Z0-9-]+(?==)", theme => theme.Type),
             ("\".*?\"", theme => theme.String),

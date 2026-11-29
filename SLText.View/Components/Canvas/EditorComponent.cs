@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using SkiaSharp;
 using SLText.Core.Documents;
 using SLText.Core.Engine;
@@ -45,21 +44,17 @@ public class EditorComponent : IComponent, IThemeable, IZoomable
     private float _lastMouseX;
     
     public event Action<int>? OnRunTestRequested;
-    private static readonly Regex TestAttributeRegex = new Regex(@"\[(Test|Fact|TestMethod|TestClass)\]", RegexOptions.Compiled);
 
     public EditorComponent(IActiveDocumentProvider documents)
     {
         _documents = documents;
 
-        // Inicialização da Fonte (JetBrains Mono)
         // Fonte própria (o zoom altera o tamanho), mas o typeface é compartilhado.
         _font = new SKFont(PaintCache.Shared.Typeface, 16) { Edging = SKFontEdging.SubpixelAntialias, Subpixel = true };
 
-        // Cálculo de métricas iniciais
         _font.GetFontMetrics(out var metrics);
         _lineHeight = metrics.Descent - metrics.Ascent + 4;
 
-        // Inicialização dos Especialistas
         _gutterRenderer = new GutterRenderer(_font, _theme);
         _textRenderer = new TextRenderer(_font, _theme);
         _viewport = new ViewportManager(_lineHeight);
@@ -157,8 +152,7 @@ public class EditorComponent : IComponent, IThemeable, IZoomable
         }
 
         // --- Scrollbar Horizontal ---
-        var maxChars = _buffer.GetLines().Max(l => l.Length);
-        float totalWidth = (maxChars * _font.MeasureText(" ")) + 100;
+        float totalWidth = ContentWidth();
 
         if (totalWidth > Bounds.Width)
         {
@@ -169,6 +163,14 @@ public class EditorComponent : IComponent, IThemeable, IZoomable
             var hBar = new SKRect(barX, Bounds.Bottom - 7, barX + barWidth, Bounds.Bottom - 1);
             canvas.DrawRoundRect(hBar, 3, 3, scrollPaint);
         }
+    }
+
+    /// <summary>Largura do conteúdo: maior linha em colunas x largura medida do caractere (+ folga).</summary>
+    private float ContentWidth()
+    {
+        int maxChars = 0;
+        for (int i = 0; i < _buffer.LineCount; i++) maxChars = Math.Max(maxChars, _buffer.GetLineLength(i));
+        return (maxChars * _font.MeasureText(" ")) + 100;
     }
 
     public void SetScroll(float x, float y)
@@ -203,7 +205,7 @@ public class EditorComponent : IComponent, IThemeable, IZoomable
             var (line, _) = GetTextPositionFromMouse(x, y);
             string lineContent = _buffer.GetLine(line);
 
-            if (TestAttributeRegex.IsMatch(lineContent))
+            if (TestAttributes.IsTestLine(lineContent))
             {
                 OnRunTestRequested?.Invoke(line); 
             }
@@ -251,8 +253,7 @@ public class EditorComponent : IComponent, IThemeable, IZoomable
 
     public void ApplyScroll(float deltaX, float deltaY)
     {
-        var maxChars = _buffer.GetLines().Max(l => l.Length);
-        float maxScrollX = Math.Max(0, (maxChars * 10) - Bounds.Width + 100);
+        float maxScrollX = Math.Max(0, ContentWidth() - Bounds.Width);
 
         float totalHeight = _buffer.LineCount * _lineHeight;
         _viewport.ApplyScroll(deltaX, deltaY, maxScrollX, totalHeight);
@@ -300,6 +301,8 @@ public class EditorComponent : IComponent, IThemeable, IZoomable
     public void SetTheme(EditorTheme theme)
     {
         _theme = theme;
+        // As cores de sintaxe vêm do tema: recalcula as regras do arquivo atual.
+        _currentRules = _syntaxProvider.GetRulesForFile(_currentFilePath, theme);
         _gutterRenderer.SetTheme(theme);
         _textRenderer.SetTheme(theme);
         _bracketRenderer.SetTheme(theme);
@@ -348,8 +351,7 @@ public class EditorComponent : IComponent, IThemeable, IZoomable
         }
 
         //  Barra Horizontal
-        var maxChars = _buffer.GetLines().Max(l => l.Length);
-        float totalWidth = (maxChars * _font.MeasureText(" ")) + 100;
+        float totalWidth = ContentWidth();
         if (totalWidth > Bounds.Width)
         {
             float viewRatio = Bounds.Width / totalWidth;
@@ -380,8 +382,7 @@ public class EditorComponent : IComponent, IThemeable, IZoomable
         }
         else if (_isDraggingHorizontal)
         {
-            var maxChars = _buffer.GetLines().Max(l => l.Length);
-            float totalWidth = (maxChars * _font.MeasureText(" ")) + 100;
+            float totalWidth = ContentWidth();
             float deltaX = x - _lastMouseX;
             float scrollDelta = (deltaX / Bounds.Width) * totalWidth;
             ApplyScroll(-scrollDelta, 0);

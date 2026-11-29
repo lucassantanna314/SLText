@@ -23,6 +23,9 @@ public class TerminalComponent : IComponent, IThemeable
     private readonly List<TerminalInstance> _terminals = new();
     private int _activeTabIndex = 0;
     private TerminalInstance ActiveTerminal => _terminals[_activeTabIndex];
+    private TerminalInstance? ActiveOrNull => _activeTabIndex >= 0 && _activeTabIndex < _terminals.Count ? _terminals[_activeTabIndex] : null;
+    private const float ResizeZone = 4;
+    public const float ResizeZoneHeight = ResizeZone;
     
     private bool _cursorVisible = true;
     private double _cursorTimer = 0;
@@ -60,6 +63,7 @@ public class TerminalComponent : IComponent, IThemeable
                     }
                     existing.Service.Restart(workingDirectory ?? _currentWorkingDirectory);
                     existing.InitialCleanupDone = false;
+                    existing.PendingPromptLine = "";
                     existing.LastDataReceived = DateTime.MinValue; 
                     return existing;
                 }
@@ -94,13 +98,13 @@ public class TerminalComponent : IComponent, IThemeable
     {
         TerminalOutputParser.Append(term, data, () =>
         {
-            if (term == ActiveTerminal) AutoScrollToBottom();
+            if (term == ActiveOrNull) AutoScrollToBottom();
         });
     }
 
     public void HandleKeyDown(string text)
     {
-        var term = ActiveTerminal;
+        if (ActiveOrNull is not { } term) return;
         if (text == "\n" || text == "\r")
         {
             string cmd = term.CurrentInput.Trim().ToLower();
@@ -223,18 +227,20 @@ public class TerminalComponent : IComponent, IThemeable
     }
     
     private void AutoScrollToBottom() {
+        if (ActiveOrNull == null) return;
         float totalHeight = ActiveTerminal.OutputLines.Count * (_font.Size + LineSpacing);
         ActiveTerminal.ScrollY = Math.Max(0, totalHeight - (Bounds.Height - TabHeight - 30));
     }
     
     public void ApplyScroll(float deltaY) {
+        if (ActiveOrNull == null) return;
         float totalHeight = ActiveTerminal.OutputLines.Count * (_font.Size + LineSpacing) + 20;
         float maxScroll = Math.Max(0, totalHeight - (Bounds.Height - TabHeight));
         ActiveTerminal.ScrollY = Math.Clamp(ActiveTerminal.ScrollY + deltaY, 0, maxScroll);
     }
     
     public void HandleSpecialKey(Key key) {
-        var term = ActiveTerminal;
+        if (ActiveOrNull is not { } term) return;
         if (key == Key.Up && term.CommandHistory.Count > 0 && term.HistoryIndex < term.CommandHistory.Count - 1) {
             term.HistoryIndex++;
             ClearCurrentLineAndSet(term.CommandHistory[^(term.HistoryIndex + 1)]);
@@ -251,13 +257,15 @@ public class TerminalComponent : IComponent, IThemeable
     }
     
     private void ClearCurrentLineAndSet(string cmd) {
-        while(ActiveTerminal.CurrentInput.Length > 0) HandleKeyDown("Backspace");
+        if (ActiveOrNull is not { } term) return;
+        while(term.CurrentInput.Length > 0) HandleKeyDown("Backspace");
         foreach(char c in cmd) HandleKeyDown(c.ToString());
     }
     
     public void OnMouseDown(float x, float y)
     {
-        if (Math.Abs(y - Bounds.Top) < 15)
+        // Zona de resize mínima (o splitter); o resto da barra de abas é clicável.
+        if (Math.Abs(y - Bounds.Top) < ResizeZone)
         {
             _isResizing = true;
             _lastMouseY = y;
@@ -293,12 +301,6 @@ public class TerminalComponent : IComponent, IThemeable
                 CreateNewTab("bash", forceNew: true);
             }
             return;
-        }
-
-        if (Math.Abs(y - Bounds.Top) < 5)
-        {
-            _isResizing = true;
-            _lastMouseY = y;
         }
     }
     

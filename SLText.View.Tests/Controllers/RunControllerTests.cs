@@ -68,8 +68,8 @@ public class RunControllerTests
         run.OpenSelector();
         Assert.True(t.App.Palette.IsVisible);
         var chosen = t.App.Palette.GetSelectedCommand()!;
-        // Comportamento histórico: o nome da configuração vai em Category e "Run Configuration" em Name.
-        Assert.Equal("Default Run", chosen.Category);
+        Assert.Equal("Run Configuration", chosen.Category);
+        Assert.Equal("Default Run", chosen.Name);
 
         chosen.Action();
 
@@ -107,6 +107,31 @@ public class RunControllerTests
         t.App.Editor.HandleGutterClick(5, 5);
 
         Assert.True(WaitFor(() => t.Processes.Processes.Any(p => p.Written.Any(w => w.Contains("dotnet test --filter FullyQualifiedName~MyTest")))));
+    }
+
+    [Theory]
+    [InlineData("[Fact] public void SameLine() {}", "SameLine")]
+    [InlineData("[Fact]\n[Trait(\"a\", \"b\")]\npublic async Task WithTrait()", "WithTrait")]
+    [InlineData("[TestClass]\npublic class MyTests", "MyTests")]
+    public void GutterClick_FindsTargetOnSameLineOrAfterOtherAttributes(string code, string identifier)
+    {
+        var (t, run) = Create();
+        run.Scan("/proj");
+        t.App.Documents.Active.Buffer.LoadText(code);
+        t.App.Editor.Bounds = new SKRect(0, 0, 800, 600);
+
+        t.App.Editor.HandleGutterClick(5, 5);
+
+        Assert.True(WaitFor(() => t.Processes.Processes.Any(p =>
+            p.Written.Any(w => w.Contains("FullyQualifiedName~" + identifier)))));
+    }
+
+    [Fact]
+    public async Task RunSingleAsync_SendsCommand_AndCanBeAwaited()
+    {
+        var (t, run) = Create();
+        await run.RunSingleAsync(new RunConfiguration { Name = "X", Command = "echo x", WorkingDirectory = "/proj" });
+        Assert.Contains("echo x\n", t.Processes.Last!.Written);
     }
 
     [Fact]

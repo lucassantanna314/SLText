@@ -47,14 +47,14 @@ public class DocumentControllerGapTests
     }
 
     [Fact]
-    public void Open_OverPathlessTabWithUnsavedText_ReplacesItAndLosesDraft_Bug()
+    public void Open_OverPathlessTabWithUnsavedText_OpensInNewTab_KeepingDraft()
     {
-        // BUG preservado (T3 #2): "aba vazia" é decidido só pelo caminho; o rascunho sem salvar é descartado sem perguntar.
         var app = Make(t => t.Fs.AddFile("/p/a.cs", "A")).App;
         app.Type("draft");
         app.DocumentController.Open("/p/a.cs");
-        Assert.Single(app.Documents.Documents);
+        Assert.Equal(2, app.Documents.Documents.Count);
         Assert.Equal("A", app.Text());
+        Assert.Equal("draft", app.Documents.Documents[0].Buffer.GetAllText());
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public class DocumentControllerGapTests
     }
 
     [Fact]
-    public void Save_WriteFailure_KeepsDirty_AndSwallowsException()
+    public void Save_WriteFailure_KeepsDirty_AndWarnsUser()
     {
         var t = Make(x => x.Fs.AddFile("/p/a.cs", "A"));
         var app = t.App;
@@ -132,6 +132,9 @@ public class DocumentControllerGapTests
 
         Assert.True(app.Documents.Active.IsDirty);
         Assert.Equal("A", t.Fs.Files["/p/a.cs"]);
+        Assert.True(app.Modal.IsVisible);
+        Assert.Equal("Erro ao salvar", app.Modal.Title);
+        Assert.True(app.Modal.InfoOnly);
     }
 
     [Fact]

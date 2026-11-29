@@ -64,7 +64,10 @@ public static class CompositionRoot
         documents.Add(CreateInitialDocument(documentFactory, fileToOpen));
 
         var requests = new EditorRequests();
-        var input = new InputHandler(documents, services.Dialogs, services.FileSystem, services.Clipboard,
+        var modal = new ModalComponent();
+        var reportingFs = new ReportingFileSystem(services.FileSystem, (path, ex) =>
+            modal.ShowMessage("Erro ao salvar", $"Não foi possível salvar '{path}': {ex.Message}"));
+        var input = new InputHandler(documents, services.Dialogs, reportingFs, services.Clipboard,
             requests.RaiseFileAction, requests.RaiseSearchRequested);
 
         // --- Componentes ---
@@ -76,7 +79,6 @@ public static class CompositionRoot
         var explorer = new FileExplorerComponent(services.FileSystem);
         var palette = new CommandPaletteComponent();
         var search = new SearchComponent();
-        var modal = new ModalComponent();
 
         if (services.Dialogs is NativeDialogService native) native.Modal = modal;
 
@@ -124,7 +126,7 @@ public static class CompositionRoot
             Terminal = new TerminalInputTarget(terminal, focus, ExplorerWidth),
             Explorer = explorerInput,
             Search = new SearchInputTarget(searchController),
-            Editor = new EditorInputTarget(editor, input, documents, mouseHandler),
+            Editor = new EditorInputTarget(editor, input, documents, mouseHandler, services.Clipboard),
             StatusBar = new StatusBarInputTarget(statusBar, runController.OpenSelector, runController.ExecuteActive),
             Tabs = new TabsInputTarget(tabs, documents, editor, documentController),
             PaneClickFocus = new DelegateInputTarget(mouse: (x, y, _) =>

@@ -106,14 +106,14 @@ public class TabComponent : IComponent, IThemeable
     /// <summary>
     /// Hit-test do clique: aba sob o ponto e se caiu na zona do botão de fechar.
     /// Preserva a geometria histórica do handler de mouse: passo de aba (130 + 2) e zona de fechar
-    /// a partir de 100 px, medidos a partir de Bounds.Left (sem considerar o scroll).
+    /// a partir de 100 px, medidos a partir de Bounds.Left (somando o scroll horizontal).
     /// </summary>
     public TabHit? HitTest(float x, float y)
     {
         int index = GetTabIndexAt(x, y);
         if (index == -1) return null;
 
-        float relativeX = (x - Bounds.Left) % (TabMinWidth + TabSpacing);
+        float relativeX = (x - Bounds.Left + _scrollX) % (TabMinWidth + TabSpacing);
         return new TabHit(index, relativeX > CloseButtonThreshold);
     }
 

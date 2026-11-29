@@ -15,6 +15,8 @@ public class TerminalInstance
     public float ScrollY { get; set; } = 0;
     public DateTime LastDataReceived { get; set; } = DateTime.MinValue;
     public bool InitialCleanupDone { get; set; } = false;
+    /// <summary>Texto da linha corrente antes do primeiro '$'/'#' (para preservar o prompt).</summary>
+    public string PendingPromptLine { get; set; } = "";
     public bool IsInEscape { get; set; } = false;
     public bool IsInOsc { get; set; } = false;
 

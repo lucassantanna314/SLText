@@ -58,7 +58,7 @@ public class GutterRenderer
             if (yPos < bounds.Top - lineHeight) continue;
             
             string lineContent = buffer.GetLine(lineIndex);
-            if (lineContent.Contains("[Fact]") || lineContent.Contains("[Test]") || lineContent.Contains("[TestMethod]"))
+            if (TestAttributes.IsTestLine(lineContent))
             {
                 float iconX = bounds.Left + 8;
                 float iconY = yPos + (lineHeight / 2);

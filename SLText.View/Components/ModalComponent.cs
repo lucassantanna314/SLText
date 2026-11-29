@@ -11,6 +11,9 @@ public class ModalComponent : IThemeable
     public string Title { get; set; } = "Confirmação";
     public string Message { get; set; } = "";
     
+    /// <summary>Aviso simples: só o botão OK (fecha com Esc/Enter/S).</summary>
+    public bool InfoOnly { get; private set; }
+
     public Action? OnYes { get; set; }
     public Action? OnNo { get; set; }
     public Action? OnCancel { get; set; }
@@ -94,6 +97,13 @@ public class ModalComponent : IThemeable
         _noBtn = new SKRect(_cancelBtn.Left - spacing - btnW, y, _cancelBtn.Left - spacing, y + btnH);
         _yesBtn = new SKRect(_noBtn.Left - spacing - btnW, y, _noBtn.Left - spacing, y + btnH);
 
+        if (InfoOnly)
+        {
+            _yesBtn = _noBtn = default;
+            DrawButton(canvas, _cancelBtn, "OK", theme);
+            return;
+        }
+
         DrawButton(canvas, _yesBtn, "Sim (S)", theme);
         DrawButton(canvas, _noBtn, "Não (N)", theme);
         DrawButton(canvas, _cancelBtn, "Esc", theme);
@@ -147,7 +157,15 @@ public class ModalComponent : IThemeable
         OnYes = onYes;
         OnNo = onNo;
         OnCancel = onCancel;
+        InfoOnly = false;
         IsVisible = true;
+    }
+
+    /// <summary>Mostra um aviso com um único botão OK.</summary>
+    public void ShowMessage(string title, string message)
+    {
+        Show(title, message);
+        InfoOnly = true;
     }
     
     private void CloseWithAction(Action? action)

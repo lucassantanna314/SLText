@@ -44,11 +44,18 @@ public static class TerminalOutputParser
                 {
                     if (c == '$' || c == '#')
                     {
+                        // Descarta o ruído de inicialização, mas mantém o prompt (user@host:~) que precede o '$'.
                         term.OutputLines.Clear();
-                        term.OutputLines.Add("");
+                        term.OutputLines.Add(term.PendingPromptLine);
+                        term.PendingPromptLine = "";
                         term.InitialCleanupDone = true;
                     }
-                    else continue;
+                    else
+                    {
+                        if (c == '\n') term.PendingPromptLine = "";
+                        else if (c >= 32 || c == '\t') term.PendingPromptLine += c;
+                        continue;
+                    }
                 }
 
                 if (c == '\b' || c == '\x7f' || c == '\x08')

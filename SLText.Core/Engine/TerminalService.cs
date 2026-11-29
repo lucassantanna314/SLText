@@ -2,10 +2,11 @@ using SLText.Core.Abstractions;
 
 namespace SLText.Core.Engine;
 
-public class TerminalService
+public class TerminalService : IDisposable
 {
     private readonly IProcessRunner _runner;
-    private IShellProcess? _process;
+    private volatile IShellProcess? _process;
+    private CancellationTokenSource? _cts;
     public event Action<string>? OnDataReceived;
 
     public TerminalService(IProcessRunner runner)
@@ -24,22 +25,41 @@ public class TerminalService
             workingDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         _process = process;
 
-        Task.Run(() => ReadStream(process, process.StandardOutput));
-        Task.Run(() => ReadStream(process, process.StandardError));
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        var token = _cts.Token;
+
+        // Threads dedicadas: Read bloqueia até o processo morrer e não deve ocupar o thread pool.
+        Task.Factory.StartNew(() => ReadStream(process, process.StandardOutput, token), token,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        Task.Factory.StartNew(() => ReadStream(process, process.StandardError, token), token,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
-    private void ReadStream(IShellProcess process, TextReader reader)
+    // Termina quando o leitor chega ao fim (count 0, processo morto/Kill) ou quando Stop cancela.
+    private void ReadStream(IShellProcess process, TextReader reader, CancellationToken token)
     {
         char[] buffer = new char[1024];
-        while (!process.HasExited)
+        try
         {
-            int count = reader.Read(buffer, 0, buffer.Length);
-            if (count > 0)
+            while (!token.IsCancellationRequested)
             {
-                string data = new string(buffer, 0, count);
-                OnDataReceived?.Invoke(data);
+                int count = reader.Read(buffer, 0, buffer.Length);
+                if (count <= 0) break;
+                if (token.IsCancellationRequested) break;
+                OnDataReceived?.Invoke(new string(buffer, 0, count));
             }
         }
+        catch (Exception) when (token.IsCancellationRequested || IsDisposed(process)) { /* encerrado por Stop */ }
+        catch (ObjectDisposedException) { }
+        catch (InvalidOperationException) { }
+        catch (IOException) { }
+    }
+
+    private static bool IsDisposed(IShellProcess process)
+    {
+        try { _ = process.HasExited; return false; }
+        catch (InvalidOperationException) { return true; }
     }
 
     public void SendCommand(string cmd)
@@ -49,16 +69,15 @@ public class TerminalService
 
     public void Stop()
     {
-        try
-        {
-            if (_process != null && !_process.HasExited)
-            {
-                _process.Kill();
-                _process.Dispose();
-            }
-        }
-        catch {/* */ }
+        var process = _process;
+        _process = null;
+        try { _cts?.Cancel(); } catch { /* */ }
+        if (process == null) return;
+        try { if (!process.HasExited) process.Kill(); } catch { /* */ }
+        try { process.Dispose(); } catch { /* */ }
     }
+
+    public void Dispose() => Stop();
 
     public void SendInterrupt()
     {
@@ -73,12 +92,9 @@ public class TerminalService
 
     public bool IsProcessRunning()
     {
-        if (_process == null || _process.HasExited) return false;
-
-        try
-        {
-            return !_process.HasExited;
-        }
+        var process = _process;
+        if (process == null) return false;
+        try { return !process.HasExited; }
         catch { return false; }
     }
 }

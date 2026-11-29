@@ -134,7 +134,7 @@ public class DocumentControllerTests
     }
 
     [Fact]
-    public void CloseActive_Dirty_YesWithCancelledSaveDialog_StillCloses()
+    public void CloseActive_Dirty_YesWithCancelledSaveDialog_KeepsTabAndDraft()
     {
         var t = TestApp.Create();
         var app = t.App;
@@ -146,7 +146,8 @@ public class DocumentControllerTests
         Assert.Single(t.Dialogs.SaveFileCalls);
         Assert.Empty(t.Fs.Writes);
         Assert.Single(app.Documents.Documents);
-        Assert.False(app.Documents.Active.IsDirty);   // aba nova e limpa
+        Assert.True(app.Documents.Active.IsDirty);    // não perde o rascunho se o salvar foi cancelado
+        Assert.Equal("x", app.Text());
     }
 
     [Fact]

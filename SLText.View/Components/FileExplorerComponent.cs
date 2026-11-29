@@ -39,7 +39,8 @@ public class FileExplorerComponent : IComponent, IThemeable
     private string _searchText => _search.Text;
     public string SearchText => _searchText;
     public bool IsFocused { get; set; }
-    private List<FileNode> _filteredNodes = new();
+    private readonly FileTreeFilter _filter = new();
+    private IEnumerable<FileNode> Roots => _filter.Roots(_rootNodes);
     
     public FileExplorerComponent(IFileSystem fileSystem) => _fileSystem = fileSystem;
 
@@ -53,13 +54,8 @@ public class FileExplorerComponent : IComponent, IThemeable
     
     private void ApplyFilter()
     {
-        if (string.IsNullOrEmpty(_searchText))
-        {
-            _filteredNodes = _rootNodes;
-            return;
-        }
-
-        _filteredNodes = FileTreeFilter.Filter(_rootNodes, _searchText.ToLower());
+        if (string.IsNullOrEmpty(_searchText)) _filter.Clear();
+        else _filter.Apply(_rootNodes, _searchText.ToLower(), LoadSubNodes);
     }
     
     public void SetRootDirectory(string path)
@@ -74,23 +70,21 @@ public class FileExplorerComponent : IComponent, IThemeable
         Refresh();
     }
     
-    private float GetTotalHeight(List<FileNode> nodes)
+    private float GetTotalHeight(IEnumerable<FileNode> nodes)
     {
         float height = 0;
         foreach (var node in nodes)
         {
             height += ItemHeight;
-            if (node.IsDirectory && node.IsExpanded)
-                height += GetTotalHeight(node.Children);
+            if (_filter.IsOpen(node))
+                height += GetTotalHeight(_filter.Children(node));
         }
         return height;
     }
     
     public void ApplyScroll(float deltaX, float deltaY)
     {
-        var currentNodes = string.IsNullOrEmpty(_searchText) ? _rootNodes : _filteredNodes;
-        
-        float totalHeight = GetTotalHeight(currentNodes);
+        float totalHeight = GetTotalHeight(Roots);
         float maxScrollY = Math.Max(0, totalHeight - Bounds.Height + 60);
         _scrollY = Math.Clamp(_scrollY + deltaY, 0, maxScrollY);
 
@@ -104,6 +98,7 @@ public class FileExplorerComponent : IComponent, IThemeable
         
         _rootNodes.Clear();
         _rootNodes.AddRange(ListNodes(_currentRootPath, 0));
+        if (!string.IsNullOrEmpty(_searchText)) ApplyFilter();
     }
 
     /// <summary>Pastas primeiro, depois por nome.</summary>
@@ -161,8 +156,7 @@ public class FileExplorerComponent : IComponent, IThemeable
         
         float yOffset = Bounds.Top + 60;
         
-        var nodesToRender = string.IsNullOrEmpty(_searchText) ? _rootNodes : _filteredNodes;
-        foreach (var node in nodesToRender)
+        foreach (var node in Roots)
         {
             RenderNode(canvas, node, ref yOffset, textPaint);
         }
@@ -191,7 +185,7 @@ public class FileExplorerComponent : IComponent, IThemeable
             }
 
             if (node.IsDirectory)
-                DrawFolderIcon(canvas, xOffset, y, node.IsExpanded);
+                DrawFolderIcon(canvas, xOffset, y, _filter.IsOpen(node));
             else
                 DrawFileIcon(canvas, xOffset, y, node.Name);
             
@@ -230,9 +224,9 @@ public class FileExplorerComponent : IComponent, IThemeable
 
         y += ItemHeight;
 
-        if (node.IsDirectory && node.IsExpanded)
+        if (_filter.IsOpen(node))
         {
-            foreach (var child in node.Children)
+            foreach (var child in _filter.Children(node))
                 RenderNode(canvas, child, ref y, paint);
         }
     }
@@ -247,16 +241,14 @@ public class FileExplorerComponent : IComponent, IThemeable
     
         float currentY = Bounds.Top + 60; 
     
-        var nodesToSearch = string.IsNullOrEmpty(_searchText) ? _rootNodes : _filteredNodes;
-    
-        return FindNodeRecursive(nodesToSearch, adjustedMouseY, ref currentY);
+        return FindNodeRecursive(Roots, adjustedMouseY, ref currentY);
     }
     
     private void DrawScrollbars(SKCanvas canvas)
     {
         var scrollPaint = PaintCache.Shared.Fill(_theme.LineHighlight.WithAlpha(150));
 
-        float totalHeight = GetTotalHeight(_rootNodes) + 60;
+        float totalHeight = GetTotalHeight(Roots) + 60;
         if (totalHeight > Bounds.Height)
         {
             float viewRatio = Bounds.Height / totalHeight;
@@ -278,7 +270,7 @@ public class FileExplorerComponent : IComponent, IThemeable
         }
     }
     
-    private FileNode? FindNodeRecursive(List<FileNode> nodes, float targetY, ref float currentY)
+    private FileNode? FindNodeRecursive(IEnumerable<FileNode> nodes, float targetY, ref float currentY)
     {
         foreach (var node in nodes)
         {
@@ -291,9 +283,9 @@ public class FileExplorerComponent : IComponent, IThemeable
 
             currentY += ItemHeight;
 
-            if (node.IsDirectory && node.IsExpanded)
+            if (_filter.IsOpen(node))
             {
-                var found = FindNodeRecursive(node.Children, targetY, ref currentY);
+                var found = FindNodeRecursive(_filter.Children(node), targetY, ref currentY);
                 if (found != null) return found;
             }
         }
@@ -324,8 +316,8 @@ public class FileExplorerComponent : IComponent, IThemeable
     {
         _search.Clear();
         IsFocused = false;
-        _scrollY = 0; 
-        Refresh();   
+        _filter.Clear();   // o filtro não altera os nós: a árvore volta como o usuário a deixou
+        _scrollY = 0;
     }
     
     public void OnMouseDown(float x, float y)
@@ -333,7 +325,7 @@ public class FileExplorerComponent : IComponent, IThemeable
         _isDraggingVertical = false;
         _isDraggingHorizontal = false;
 
-        float totalHeight = GetTotalHeight(_rootNodes) + 60;
+        float totalHeight = GetTotalHeight(Roots) + 60;
         if (totalHeight > Bounds.Height)
         {
             float viewRatio = Bounds.Height / totalHeight;
@@ -366,7 +358,7 @@ public class FileExplorerComponent : IComponent, IThemeable
     {
         if (_isDraggingVertical)
         {
-            float totalHeight = GetTotalHeight(_rootNodes) + 60;
+            float totalHeight = GetTotalHeight(Roots) + 60;
             float deltaY = y - _lastMouseY;
             float scrollDelta = (deltaY / Bounds.Height) * totalHeight;
             ApplyScroll(0, scrollDelta);
